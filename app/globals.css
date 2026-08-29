@@ -1,0 +1,166 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: #000000;
+  color: #e5e2e1;
+  overflow-x: hidden;
+}
+
+::selection {
+  background: rgba(255, 95, 31, 0.35);
+}
+
+/* All custom "utility-like" classes live in the components layer so that
+   real Tailwind utilities (absolute, text-white, etc.) always win when
+   combined on the same element — regardless of source order. Without this,
+   e.g. `.glass`'s `position: relative` silently overrode the `absolute`
+   utility on the hero's floating badges, stretching them to fill their
+   flex container instead of floating as small pills. */
+@layer components {
+  /* ── Glassmorphism ──────────────────────────────────────────────────
+     Mirrors the app's welcome-screen glass action panel: blurred
+     translucent surface, faint white border, a thin top-edge highlight.
+     ==================================================================== */
+
+  .glass {
+    position: relative;
+    background: linear-gradient(155deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.015));
+    -webkit-backdrop-filter: blur(22px) saturate(160%);
+    backdrop-filter: blur(22px) saturate(160%);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    box-shadow:
+      0 1px 0 0 rgba(255, 255, 255, 0.06) inset,
+      0 24px 50px rgba(0, 0, 0, 0.45);
+    isolation: isolate;
+  }
+
+  .glass::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 8%;
+    right: 8%;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.4), transparent);
+    pointer-events: none;
+  }
+
+  .glass-strong {
+    background: linear-gradient(155deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.03));
+    -webkit-backdrop-filter: blur(28px) saturate(170%);
+    backdrop-filter: blur(28px) saturate(170%);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+  }
+
+  .gradient-text {
+    background: linear-gradient(100deg, #ffb59c 0%, #ff5f1f 35%, #ff596c 70%, #c4f030 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    background-size: 200% auto;
+    animation: gradient-shift 8s ease infinite;
+  }
+
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #a1a1a1;
+  }
+
+  .eyebrow::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #ff5f1f, #c4f030);
+    box-shadow: 0 0 12px #ff5f1f;
+  }
+
+  .blob {
+    border-radius: 50%;
+    filter: blur(90px);
+    animation: drift 26s ease-in-out infinite;
+  }
+
+  .floaty {
+    animation: floaty 6s ease-in-out infinite;
+  }
+
+  .marquee-track {
+    animation: scroll-left 32s linear infinite;
+  }
+
+  /* Ring progress transition */
+  .ring-fill {
+    transition: stroke-dashoffset 1.6s var(--ease);
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}
+
+@keyframes gradient-shift {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes drift {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  33% {
+    transform: translate(40px, 60px) scale(1.08);
+  }
+  66% {
+    transform: translate(-30px, -40px) scale(0.95);
+  }
+}
+
+@keyframes floaty {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-14px);
+  }
+}
+
+@keyframes scroll-left {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
