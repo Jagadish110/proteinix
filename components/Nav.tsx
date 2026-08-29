@@ -56,7 +56,7 @@ export default function Nav() {
             <button
               aria-label="Toggle menu"
               onClick={() => setOpen((v) => !v)}
-              className="z-[200] flex flex-col gap-[5px] p-2 md:hidden"
+              className="flex flex-col gap-[5px] p-2 md:hidden"
             >
               <span className={`h-[2px] w-[22px] rounded bg-white transition-transform ${open ? "translate-y-[7px] rotate-45" : ""}`} />
               <span className={`h-[2px] w-[22px] rounded bg-white transition-opacity ${open ? "opacity-0" : ""}`} />
@@ -66,14 +66,38 @@ export default function Nav() {
         </div>
       </nav>
 
+      {/* FULLSCREEN MOBILE OVERLAY */}
       {open && (
-        <div className="fixed inset-0 z-[150] flex flex-col items-center justify-center gap-8 bg-black/97 backdrop-blur-2xl md:hidden">
+        <div className="fixed inset-0 z-[200] flex flex-col items-center justify-center gap-8 bg-[#0c0a09]/98 backdrop-blur-3xl md:hidden px-6">
+          {/* Dedicated Close Button */}
+          <button
+            aria-label="Close menu"
+            onClick={() => setOpen(false)}
+            className="absolute right-6 top-6 grid h-11 w-11 place-items-center rounded-full border border-white/15 bg-white/10 text-white backdrop-blur-md transition-all active:scale-95"
+          >
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.5">
+              <path d="M18 6L6 18M6 6l12 12" />
+            </svg>
+          </button>
+
+          {/* Navigation Links */}
           {links.map((l) => (
-            <a key={l.href} href={l.href} onClick={() => setOpen(false)} className="text-2xl font-bold">
+            <a
+              key={l.href}
+              href={l.href}
+              onClick={() => setOpen(false)}
+              className="text-2xl font-extrabold text-white transition-colors hover:text-primary"
+            >
               {l.label}
             </a>
           ))}
-          <a href="/#waitlist" onClick={() => setOpen(false)} className="rounded-full bg-gradient-to-br from-[#ff5f1f] to-[#ff8a3d] px-8 py-3 text-base font-bold text-[#1a0900]">
+
+          {/* CTA Button */}
+          <a
+            href="/#waitlist"
+            onClick={() => setOpen(false)}
+            className="mt-4 rounded-full bg-gradient-to-br from-[#ff5f1f] to-[#ff8a3d] px-8 py-3.5 text-base font-bold text-[#1a0900] shadow-[0_0_30px_rgba(255,95,31,0.4)]"
+          >
             Join Waitlist
           </a>
         </div>
