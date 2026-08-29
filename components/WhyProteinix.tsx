@@ -162,7 +162,7 @@ export default function WhyProteinix() {
           {/* Main Body Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2">
             {/* LEFT COLUMN: The Clunky Process */}
-            <div className="flex flex-col justify-between p-7 md:p-9 border-b border-white/10 md:border-b-0">
+            <div className="flex flex-col justify-between p-5 sm:p-7 md:p-9 border-b border-white/10 md:border-b-0">
               <div>
                 <span className="text-xs font-bold uppercase tracking-wider text-red-400/80">
                   Step-by-step frustration
@@ -197,7 +197,7 @@ export default function WhyProteinix() {
             </div>
 
             {/* RIGHT COLUMN: The Seamless Proteinix Flow */}
-            <div className="flex flex-col justify-between p-7 md:p-9 bg-gradient-to-b from-primary/[0.04] to-transparent md:border-l border-white/10">
+            <div className="flex flex-col justify-between p-5 sm:p-7 md:p-9 bg-gradient-to-b from-primary/[0.04] to-transparent md:border-l border-white/10">
               <div>
                 {/* Voice / Photo Input Bubble */}
                 <div className="rounded-2xl border border-primary/30 bg-black/60 p-4 shadow-lg backdrop-blur-md">
@@ -237,7 +237,7 @@ export default function WhyProteinix() {
                 </div>
 
                 {/* Instant Macro Extraction Pills */}
-                <div className="mt-5 grid grid-cols-4 gap-2">
+                <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-2">
                   <div className="rounded-xl border border-secondary/20 bg-secondary/10 p-3 text-center">
                     <span className="block text-[10px] font-bold uppercase text-secondary">Protein</span>
                     <span className="font-mono text-base font-extrabold text-white">{selected.macros.p}g</span>
