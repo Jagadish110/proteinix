@@ -132,8 +132,8 @@ class RoutineLogger {
       );
 
   /// Total calories for [portions] servings of [routine].
-  static int caloriesFor(SavedRoutine routine, double portions) => routine.items
-      .fold(0, (sum, i) => sum + scaled(i, portions).calories);
+  static int caloriesFor(SavedRoutine routine, double portions) =>
+      routine.items.fold(0, (sum, i) => sum + scaled(i, portions).calories);
 
   /// Writes every item of [routine] to today's [mealType], scaled to
   /// [portions], and remembers that this meal was logged for that slot.

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_dimens.dart';
@@ -15,6 +16,7 @@ import '../../services/meal_schedule_service.dart';
 import '../../services/notification_service.dart';
 import '../../services/supabase_service.dart';
 import '../../widgets/ui/ui.dart';
+import '../auth/auth_shell.dart';
 
 class NotificationSettingsScreen extends ConsumerStatefulWidget {
   const NotificationSettingsScreen({super.key});
@@ -40,14 +42,6 @@ class _NotificationSettingsScreenState
   /// Coalesces the burst of changes a slider or time picker produces — a full
   /// reschedule is ~20 platform round trips and shouldn't run per tick.
   Timer? _applyDebounce;
-
-  static const _mealIcons = [
-    Icons.wb_twilight_rounded,
-    Icons.wb_sunny_rounded,
-    Icons.nights_stay_rounded,
-    Icons.bakery_dining_rounded,
-    Icons.local_cafe_rounded,
-  ];
 
   /// The shared schedule. Editing it here is what makes a rename or a new slot
   /// appear on the dashboard, the nutrition tab and log food.
@@ -249,34 +243,43 @@ class _NotificationSettingsScreenState
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: const TerraAppBar(title: 'Reminders'),
-      body: _loading
-          ? const Center(
-              child: CircularProgressIndicator(color: AppColors.primary))
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(AppSpacing.page, AppSpacing.md,
-                  AppSpacing.page, AppSpacing.lg),
-              children: [
-                if (_reliabilityWarning() case final warning?) ...[
-                  warning,
-                  const SizedBox(height: AppSpacing.gutter),
+      body: SafeArea(
+        child: _loading
+            ? const Center(
+                child: CircularProgressIndicator(color: AppColors.deepGreen))
+            : ListView(
+                padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.page, 12, AppSpacing.page, AppSpacing.lg),
+                children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: RoundBackButton(
+                        onTap: () => context.canPop()
+                            ? context.pop()
+                            : context.go('/home')),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text('Reminders', style: AppText.headlineLg()),
+                  const SizedBox(height: 4),
+                  Text('Gentle nudges so you never miss a meal log.',
+                      style: AppText.body(color: AppColors.mutedInk)),
+                  const SizedBox(height: AppSpacing.sm),
+                  if (_reliabilityWarning() case final warning?) ...[
+                    warning,
+                    const SizedBox(height: 12),
+                  ],
+                  _mealCard(),
+                  const SizedBox(height: 12),
+                  _otherCard(),
+                  const SizedBox(height: AppSpacing.md),
+                  PillButton(
+                    label: 'Save and schedule',
+                    loading: _saving,
+                    onPressed: _saving ? null : _save,
+                  ),
                 ],
-                _waterCard(),
-                const SizedBox(height: AppSpacing.gutter),
-                _mealCard(),
-                const SizedBox(height: AppSpacing.gutter),
-                _stepCard(),
-                const SizedBox(height: AppSpacing.gutter),
-                _sleepCard(),
-                const SizedBox(height: AppSpacing.lg),
-                PillButton(
-                  label: 'Save & schedule',
-                  icon: Icons.notifications_active_rounded,
-                  loading: _saving,
-                  onPressed: _saving ? null : _save,
-                ),
-              ],
-            ),
+              ),
+      ),
     );
   }
 
@@ -286,19 +289,23 @@ class _NotificationSettingsScreenState
     // Notification permission is the only thing the app asks for, so it is the
     // only thing that can be missing.
     if (_notificationsOk) return null;
-    return TerraCard(
-      borderColor: AppColors.error,
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.amberTint,
+        borderRadius: AppRadius.cardR,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(Icons.warning_amber_rounded,
-                  color: AppColors.error, size: 22),
+              const Icon(Icons.notifications_off_outlined,
+                  color: AppColors.amberInk, size: 22),
               const SizedBox(width: 10),
               Expanded(
                 child: Text("Reminders can't be delivered",
-                    style: AppText.bodyBold()),
+                    style: AppText.bodyBold(color: AppColors.amberInk)),
               ),
             ],
           ),
@@ -306,10 +313,10 @@ class _NotificationSettingsScreenState
           Text(
             'Android is blocking notifications for Proteinix, so nothing will '
             'arrive until this is turned on.',
-            style: AppText.bodySm(color: AppColors.onSurfaceVariant),
+            style: AppText.bodySm(color: AppColors.amberInk),
           ),
-          const SizedBox(height: AppSpacing.sm),
-          _fixRow('Allow notifications', _fixNotifications),
+          const SizedBox(height: AppSpacing.xs),
+          _fixRow('Notifications are off', _fixNotifications),
         ],
       ),
     );
@@ -322,86 +329,12 @@ class _NotificationSettingsScreenState
         children: [
           Expanded(child: Text(label, style: AppText.bodySm())),
           MiniPill(
-            label: 'Fix',
+            label: 'Allow',
             onTap: onTap,
-            background: AppColors.primary,
-            foreground: AppColors.onPrimary,
+            background: AppColors.ink,
+            foreground: Colors.white,
+            border: AppColors.ink,
           ),
-        ],
-      ),
-    );
-  }
-
-  // ── Water ─────────────────────────────────────────────────────────────
-  Widget _waterCard() {
-    final s = _settings;
-    return TerraCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _toggleHeader(
-            icon: Icons.water_drop_rounded,
-            accent: AppColors.water,
-            title: 'Water Reminders',
-            subtitle: 'Every ${s.waterIntervalHours}h · '
-                '${s.waterStartTime}–${s.waterEndTime}',
-            value: s.waterEnabled,
-            onChanged: (v) =>
-                _toggle(v, (on) => _settings.copyWith(waterEnabled: on)),
-          ),
-          if (s.waterEnabled) ...[
-            const SizedBox(height: AppSpacing.sm),
-            const Divider(color: AppColors.outline),
-            const SizedBox(height: AppSpacing.sm),
-            Row(
-              children: [
-                Text('INTERVAL', style: AppText.labelCaps(size: 11)),
-                Expanded(
-                  child: Slider(
-                    value: s.waterIntervalHours.toDouble(),
-                    min: 1,
-                    max: 4,
-                    divisions: 3,
-                    activeColor: AppColors.water,
-                    label: '${s.waterIntervalHours}h',
-                    onChanged: (v) => _update(
-                        _settings.copyWith(waterIntervalHours: v.round())),
-                  ),
-                ),
-                Text('${s.waterIntervalHours}h',
-                    style: AppText.bodyBold(color: AppColors.water)),
-              ],
-            ),
-            Row(
-              children: [
-                Expanded(
-                  child: _timeBlock('Start', s.waterStartTime, () async {
-                    final t = await _pickTime(s.waterStartTime);
-                    if (t != null) {
-                      _update(_settings.copyWith(waterStartTime: t));
-                    }
-                  }),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _timeBlock('End', s.waterEndTime, () async {
-                    final t = await _pickTime(s.waterEndTime);
-                    if (t != null) {
-                      _update(_settings.copyWith(waterEndTime: t));
-                    }
-                  }),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: _waterTimes()
-                  .map((t) => TerraBadge(label: t, color: AppColors.water))
-                  .toList(),
-            ),
-          ],
         ],
       ),
     );
@@ -435,61 +368,39 @@ class _NotificationSettingsScreenState
   Widget _mealCard() {
     final s = _settings;
     return TerraCard(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _toggleHeader(
-            icon: Icons.restaurant_rounded,
-            accent: AppColors.secondary,
-            title: 'Meal Reminders',
+          _toggleRow(
+            title: 'Meal reminders',
             subtitle: '${_slots.length} of ${MealScheduleService.maxSlots} '
-                'meals — used across the whole app',
+                'meals, used across the whole app',
             value: s.mealEnabled,
             onChanged: (v) =>
                 _toggle(v, (on) => _settings.copyWith(mealEnabled: on)),
           ),
           if (s.mealEnabled) ...[
-            const SizedBox(height: AppSpacing.sm),
-            const Divider(color: AppColors.outline),
-            const SizedBox(height: AppSpacing.xs),
-            ...List.generate(_slots.length, (i) {
-              return Padding(
-                padding: const EdgeInsets.only(top: 10),
+            for (var i = 0; i < _slots.length; i++) ...[
+              const Divider(color: AppColors.line, height: 1),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 64),
                 child: Row(
                   children: [
-                    IconBubble(
-                      icon: i < _mealIcons.length
-                          ? _mealIcons[i]
-                          : Icons.restaurant_rounded,
-                      color: AppColors.secondary,
-                      size: 40,
-                    ),
-                    const SizedBox(width: 12),
-                    // Tapping the name renames the slot. Labels were fixed
-                    // presets before, so a "Pre-workout" or "Iftar" reminder
-                    // had to borrow someone else's name.
+                    // Tapping the name renames the slot, so a "Pre-workout" or
+                    // "Iftar" reminder does not have to borrow another name.
                     Expanded(
                       child: GestureDetector(
                         onTap: () => _renameMeal(i),
                         behavior: HitTestBehavior.opaque,
-                        child: Row(
-                          children: [
-                            Flexible(
-                              child: Text(_slots[i].label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppText.bodyBold()),
-                            ),
-                            const SizedBox(width: 6),
-                            const Icon(Icons.edit_outlined,
-                                color: AppColors.onSurfaceVariant, size: 14),
-                          ],
-                        ),
+                        child: Text(_slots[i].label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppText.bodyBold()),
                       ),
                     ),
-                    MiniPill(
+                    AppChip(
                       label: _slots[i].time,
-                      foreground: AppColors.primary,
+                      outlined: true,
                       onTap: () async {
                         final t = await _pickTime(_slots[i].time);
                         if (t == null) return;
@@ -500,23 +411,19 @@ class _NotificationSettingsScreenState
                     ),
                     if (_slots.length > 1)
                       IconButton(
-                        icon: const Icon(Icons.remove_circle_outline_rounded,
-                            color: AppColors.error, size: 20),
+                        tooltip: 'Remove',
+                        icon: const Icon(Icons.close_rounded,
+                            color: AppColors.rose, size: 22),
                         onPressed: () => _removeMeal(i),
                       ),
                   ],
                 ),
-              );
-            }),
-            if (_slots.length < MealScheduleService.maxSlots) ...[
-              const SizedBox(height: AppSpacing.sm),
-              PillButton(
-                label: 'Add reminder',
-                tone: PillTone.neutral,
-                icon: Icons.add_rounded,
-                height: 46,
-                glow: false,
-                onPressed: () {
+              ),
+            ],
+            if (_slots.length < MealScheduleService.maxSlots)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextLink('Add a meal time', onTap: () {
                   final index = _slots.length;
                   _applySlots([
                     ..._slots,
@@ -530,9 +437,8 @@ class _NotificationSettingsScreenState
                       time: '12:00',
                     ),
                   ]);
-                },
+                }),
               ),
-            ],
           ],
         ],
       ),
@@ -566,99 +472,135 @@ class _NotificationSettingsScreenState
     _applySlots(List<MealSlot>.from(_slots)..removeAt(index));
   }
 
-  // ── Steps ─────────────────────────────────────────────────────────────
-  Widget _stepCard() {
-    return TerraCard(
-      child: _toggleHeader(
-        icon: Icons.directions_walk_rounded,
-        accent: AppColors.secondaryContainer,
-        title: 'Step Reminders',
-        subtitle: 'Check-ins at 12:00 and 20:00',
-        value: _settings.stepEnabled,
-        onChanged: (v) =>
-            _toggle(v, (on) => _settings.copyWith(stepEnabled: on)),
-      ),
-    );
-  }
-
-  // ── Sleep ─────────────────────────────────────────────────────────────
-  Widget _sleepCard() {
+  // ── Water, steps and sleep ────────────────────────────────────────────
+  Widget _otherCard() {
     final s = _settings;
     return TerraCard(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _toggleHeader(
-            icon: Icons.bedtime_rounded,
-            accent: AppColors.tertiary,
-            title: 'Bedtime Reminder',
+          _toggleRow(
+            title: 'Drink water',
+            subtitle: 'Every ${s.waterIntervalHours} h, '
+                '${s.waterStartTime} to ${s.waterEndTime}',
+            value: s.waterEnabled,
+            onChanged: (v) =>
+                _toggle(v, (on) => _settings.copyWith(waterEnabled: on)),
+          ),
+          if (s.waterEnabled)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final h in const [1, 2, 3, 4])
+                        AppChip(
+                          label: '$h h',
+                          selected: s.waterIntervalHours == h,
+                          onTap: () => _update(
+                              _settings.copyWith(waterIntervalHours: h)),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      AppChip(
+                        label: 'Start ${s.waterStartTime}',
+                        outlined: true,
+                        onTap: () async {
+                          final t = await _pickTime(s.waterStartTime);
+                          if (t != null) {
+                            _update(_settings.copyWith(waterStartTime: t));
+                          }
+                        },
+                      ),
+                      AppChip(
+                        label: 'End ${s.waterEndTime}',
+                        outlined: true,
+                        onTap: () async {
+                          final t = await _pickTime(s.waterEndTime);
+                          if (t != null) {
+                            _update(_settings.copyWith(waterEndTime: t));
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Text(_waterTimes().join(' · '),
+                      style: AppText.bodySm(color: AppColors.mutedInk)),
+                ],
+              ),
+            ),
+          const Divider(color: AppColors.line, height: 1),
+          _toggleRow(
+            title: 'Steps check-in',
+            subtitle: 'At 12:00 and 20:00',
+            value: s.stepEnabled,
+            onChanged: (v) =>
+                _toggle(v, (on) => _settings.copyWith(stepEnabled: on)),
+          ),
+          const Divider(color: AppColors.line, height: 1),
+          _toggleRow(
+            title: 'Bedtime reminder',
             subtitle: '30 minutes before ${s.sleepBedtime}',
             value: s.sleepEnabled,
             onChanged: (v) =>
                 _toggle(v, (on) => _settings.copyWith(sleepEnabled: on)),
           ),
-          if (s.sleepEnabled) ...[
-            const SizedBox(height: AppSpacing.sm),
-            const Divider(color: AppColors.outline),
-            const SizedBox(height: AppSpacing.sm),
-            _timeBlock('Bedtime', s.sleepBedtime, () async {
-              final t = await _pickTime(s.sleepBedtime);
-              if (t != null) _update(_settings.copyWith(sleepBedtime: t));
-            }),
-          ],
+          if (s.sleepEnabled)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: AppChip(
+                  label: 'Bedtime ${s.sleepBedtime}',
+                  outlined: true,
+                  onTap: () async {
+                    final t = await _pickTime(s.sleepBedtime);
+                    if (t != null) _update(_settings.copyWith(sleepBedtime: t));
+                  },
+                ),
+              ),
+            ),
         ],
       ),
     );
   }
 
-  // ── Pieces ────────────────────────────────────────────────────────────
-  Widget _toggleHeader({
-    required IconData icon,
-    required Color accent,
+  /// One row: title, a muted line, and a switch.
+  Widget _toggleRow({
     required String title,
     required String subtitle,
     required bool value,
     required ValueChanged<bool> onChanged,
   }) {
-    return Row(
-      children: [
-        IconBubble(icon: icon, color: accent, size: 44, tinted: true),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: AppText.headlineMd()),
-              const SizedBox(height: 2),
-              Text(subtitle,
-                  style: AppText.bodySm(color: AppColors.onSurfaceVariant)),
-            ],
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 64),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(title, style: AppText.bodyBold()),
+                const SizedBox(height: 2),
+                Text(subtitle,
+                    style: AppText.bodySm(color: AppColors.mutedInk)),
+              ],
+            ),
           ),
-        ),
-        Switch(value: value, onChanged: onChanged),
-      ],
-    );
-  }
-
-  Widget _timeBlock(String label, String time, VoidCallback onTap) {
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        decoration: BoxDecoration(
-          color: AppColors.surfaceContainerHigh,
-          borderRadius: AppRadius.xlR,
-          border: Border.all(color: AppColors.outline),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label.toUpperCase(), style: AppText.labelCaps(size: 10)),
-            const SizedBox(height: 4),
-            Text(time, style: AppText.data(color: AppColors.water)),
-          ],
-        ),
+          const SizedBox(width: 12),
+          Switch(value: value, onChanged: onChanged),
+        ],
       ),
     );
   }

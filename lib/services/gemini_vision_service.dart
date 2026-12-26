@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import '../models/food_scan_result.dart';
+import 'food_db_service.dart';
 import 'gemini_proxy_client.dart';
 
 /// Gemini Vision service — scientific-grade food recognition & macro calculation.
@@ -266,15 +268,33 @@ If input is not food: {"detected": false, "food_items": [], "total": {"calories"
         generationConfig: _jsonGenerationConfig,
       );
       final parsed = _parse(text);
-      if (parsed != null) return _reconcile(parsed);
+      if (parsed != null) {
+        // The AI names the dish and judges the portion; where the shared table
+        // knows that food, its nutrition figures replace the AI's.
+        final refined = await FoodDbService.refine(_reconcile(parsed));
+        unawaited(FoodDbService.contributeFromAi(refined));
+        return refined;
+      }
     }
     return _empty();
   }
 
   /// Text-only query: user types food description → AI returns macros/calories.
   Future<FoodScanResult> scanText(String foodDescription) async {
-    final prompt =
-        '$_textPromptBase\n\nUSER MEAL DESCRIPTION:\n"$foodDescription"';
+    // The shared food table first. Foods other people have already logged come
+    // back in a fraction of a second, with no AI call and nothing counted
+    // against the daily limit. Only the foods it does not know are sent to the
+    // AI, and the two are put back together.
+    final shared = await FoodDbService.resolveParts(foodDescription);
+    final known = shared?.items ?? const <FoodItem>[];
+    if (shared != null && known.isNotEmpty && shared.unknown.isEmpty) {
+      return FoodDbService.buildResult(known);
+    }
+    final aiText = known.isEmpty
+        ? foodDescription
+        : shared!.unknown.map((p) => p.raw).join(', ');
+
+    final prompt = '$_textPromptBase\n\nUSER MEAL DESCRIPTION:\n"$aiText"';
     final contents = [
       {
         'role': 'user',
@@ -291,7 +311,19 @@ If input is not food: {"detected": false, "food_items": [], "total": {"calories"
         generationConfig: _jsonGenerationConfig,
       );
       final parsed = _parse(text);
-      if (parsed != null) return _reconcile(parsed);
+      if (parsed != null) {
+        final result = _reconcile(parsed);
+        // Offer what the AI found to the shared table. It only becomes a
+        // shared food once several different people agree.
+        unawaited(FoodDbService.contributeFromAi(result));
+        if (known.isEmpty) return result;
+        // Nothing usable from the AI for the leftover part: keep what the table
+        // found rather than throwing it away.
+        if (!result.detected || result.foodItems.isEmpty) {
+          return FoodDbService.buildResult(known);
+        }
+        return FoodDbService.merge(known, result);
+      }
     }
     return _empty();
   }

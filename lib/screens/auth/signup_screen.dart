@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../core/constants/strings.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_dimens.dart';
@@ -28,6 +29,28 @@ class _SignupState extends State<SignupScreen> {
   final _passFocus = FocusNode();
   bool _loading = false;
   bool _obscure = true;
+  bool _touched = false;
+
+  bool get _nameOk => _name.text.trim().isNotEmpty;
+  bool get _emailOk {
+    final e = _email.text.trim();
+    return e.contains('@') && e.contains('.') && e.length >= 5;
+  }
+
+  bool get _passOk => _pass.text.length >= 8;
+  bool get _valid => _nameOk && _emailOk && _passOk;
+
+  @override
+  void initState() {
+    super.initState();
+    // The button enables itself as the form becomes valid.
+    for (final c in [_name, _email, _pass]) {
+      c.addListener(() => setState(() {}));
+    }
+  }
+
+  void _open(String url) =>
+      launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
 
   @override
   void dispose() {
@@ -41,10 +64,8 @@ class _SignupState extends State<SignupScreen> {
   }
 
   Future<void> _signup() async {
-    if (_pass.text.length < 6) {
-      _showError('Password must be at least 6 characters.');
-      return;
-    }
+    setState(() => _touched = true);
+    if (!_valid) return;
     setState(() => _loading = true);
     try {
       final email = _email.text.trim();
@@ -108,17 +129,17 @@ class _SignupState extends State<SignupScreen> {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          backgroundColor: AppColors.errorContainer,
+          backgroundColor: AppColors.roseTint,
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: AppRadius.lgR),
+          shape: RoundedRectangleBorder(borderRadius: AppRadius.fieldR),
           content: Row(
             children: [
               const Icon(Icons.error_outline_rounded,
-                  color: AppColors.onErrorContainer, size: 18),
-              const SizedBox(width: 8),
+                  color: AppColors.rose, size: 20),
+              const SizedBox(width: 10),
               Expanded(
-                child: Text(message,
-                    style: AppText.bodySm(color: AppColors.onErrorContainer)),
+                child:
+                    Text(message, style: AppText.bodySm(color: AppColors.rose)),
               ),
             ],
           ),
@@ -129,21 +150,47 @@ class _SignupState extends State<SignupScreen> {
   @override
   Widget build(BuildContext context) {
     return AuthShell(
-      title: 'Create your\naccount',
-      subtitle: 'Join our community of wellness.',
+      title: 'Create your account',
+      subtitle: 'Free to start. 3 meal scans on us.',
       onBack: () => context.go('/welcome'),
-      footer: AuthFooter(
-        question: 'Already have an account?',
-        action: AppStrings.signIn,
-        onTap: () => context.go('/login'),
+      footer: Column(
+        children: [
+          Wrap(
+            alignment: WrapAlignment.center,
+            children: [
+              Text('By continuing you accept the ',
+                  style: AppText.bodySm(color: AppColors.mutedInk)),
+              GestureDetector(
+                onTap: () => _open(AppStrings.termsUrl),
+                child: Text('Terms',
+                    style: AppText.bodySm(color: AppColors.deepGreen)
+                        .copyWith(fontWeight: FontWeight.w700)),
+              ),
+              Text(' and ', style: AppText.bodySm(color: AppColors.mutedInk)),
+              GestureDetector(
+                onTap: () => _open(AppStrings.privacyUrl),
+                child: Text('Privacy Policy',
+                    style: AppText.bodySm(color: AppColors.deepGreen)
+                        .copyWith(fontWeight: FontWeight.w700)),
+              ),
+              Text('.', style: AppText.bodySm(color: AppColors.mutedInk)),
+            ],
+          ),
+          AuthFooter(
+            question: 'Already a member?',
+            action: 'Log in',
+            onTap: () => context.go('/login'),
+          ),
+        ],
       ),
       children: [
         TerraField(
           controller: _name,
           focusNode: _nameFocus,
           nextFocus: _emailFocus,
-          label: 'Full Name',
-          hint: 'E.g. Rowan Green',
+          label: 'Your name',
+          hint: 'Asha',
+          error: _touched && !_nameOk ? 'Enter your name.' : null,
           icon: Icons.person_outline_rounded,
           keyboardType: TextInputType.name,
           textCapitalization: TextCapitalization.words,
@@ -153,8 +200,9 @@ class _SignupState extends State<SignupScreen> {
           controller: _email,
           focusNode: _emailFocus,
           nextFocus: _passFocus,
-          label: AppStrings.email,
+          label: 'Email',
           hint: 'name@example.com',
+          error: _touched && !_emailOk ? 'Enter a valid email address.' : null,
           icon: Icons.mail_outline_rounded,
           keyboardType: TextInputType.emailAddress,
           textCapitalization: TextCapitalization.none,
@@ -163,8 +211,9 @@ class _SignupState extends State<SignupScreen> {
         TerraField(
           controller: _pass,
           focusNode: _passFocus,
-          label: AppStrings.password,
-          hint: 'At least 6 characters',
+          label: 'Password',
+          hint: 'At least 8 characters',
+          error: _touched && !_passOk ? 'Use at least 8 characters.' : null,
           icon: Icons.lock_outline_rounded,
           obscure: _obscure,
           textCapitalization: TextCapitalization.none,
@@ -180,21 +229,20 @@ class _SignupState extends State<SignupScreen> {
             onPressed: () => setState(() => _obscure = !_obscure),
           ),
         ),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.sm),
         PillButton(
-          label: AppStrings.createAccount,
+          label: 'Continue',
           loading: _loading,
-          onPressed: _loading ? null : _signup,
+          onPressed: (_loading || !_valid) ? null : _signup,
         ),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.sm),
         const AuthDivider(),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.sm),
         PillButton(
           label: AppStrings.continueWithGoogle,
-          tone: PillTone.neutral,
+          tone: PillTone.outline,
           leading: SvgPicture.asset('assets/icons/google_logo.svg'),
-          glow: false,
-          onPressed: _google,
+          onPressed: _loading ? null : _google,
         ),
       ],
     );

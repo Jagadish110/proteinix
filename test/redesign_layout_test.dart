@@ -61,8 +61,7 @@ void main() {
   group('EnergyHeroCard', () {
     for (final width in [320.0, 360.0, 412.0]) {
       for (final scale in [1.0, 1.3]) {
-        testWidgets('fits at ${width.toInt()}dp, text x$scale',
-            (tester) async {
+        testWidgets('fits at ${width.toInt()}dp, text x$scale', (tester) async {
           await pumpHero(
             tester,
             screenWidth: width,

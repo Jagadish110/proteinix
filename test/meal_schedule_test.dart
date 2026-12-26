@@ -89,7 +89,9 @@ void main() {
   });
 
   group('labelFor', () {
-    const slots = [MealSlot(key: 'breakfast', label: 'Early bite', time: '07:00')];
+    const slots = [
+      MealSlot(key: 'breakfast', label: 'Early bite', time: '07:00')
+    ];
 
     test('resolves a known key to its label', () {
       expect(MealScheduleService.labelFor(slots, 'breakfast'), 'Early bite');
@@ -110,15 +112,16 @@ void main() {
     ];
 
     test('picks the most recent slot whose time has passed', () {
-      expect(
-          MealScheduleService.currentKey(slots, DateTime(2026, 1, 1, 14)), 'lunch');
+      expect(MealScheduleService.currentKey(slots, DateTime(2026, 1, 1, 14)),
+          'lunch');
       expect(MealScheduleService.currentKey(slots, DateTime(2026, 1, 1, 22)),
           'dinner');
     });
 
     // A late dinner should not leave the picker on lunch at 21:45.
     test('honours a custom schedule rather than fixed clock hours', () {
-      expect(MealScheduleService.currentKey(slots, DateTime(2026, 1, 1, 21, 45)),
+      expect(
+          MealScheduleService.currentKey(slots, DateTime(2026, 1, 1, 21, 45)),
           'dinner');
       expect(MealScheduleService.currentKey(slots, DateTime(2026, 1, 1, 20, 0)),
           'lunch');

@@ -93,8 +93,7 @@ Widget sleepCardBody({required bool withDetail}) => TerraCard(
                 const Icon(Icons.schedule_rounded,
                     color: AppColors.onSurfaceVariant, size: 18),
                 const SizedBox(width: 8),
-                Expanded(
-                    child: Text('8h in bed', style: AppText.bodySm())),
+                Expanded(child: Text('8h in bed', style: AppText.bodySm())),
               ],
             ),
           const SizedBox(height: 6),
@@ -155,8 +154,8 @@ void main() {
 
   // Larger text is where a fixed-height card usually breaks.
   testWidgets('fits at a 1.15 text scale', (tester) async {
-    final h = await measure(
-        tester, width: 320, withDetail: true, textScale: 1.15);
+    final h =
+        await measure(tester, width: 320, withDetail: true, textScale: 1.15);
     expect(h, lessThanOrEqualTo(slotFor(1.15)));
   });
 }

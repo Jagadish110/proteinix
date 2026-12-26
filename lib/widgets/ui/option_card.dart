@@ -30,23 +30,19 @@ class OptionTile extends StatelessWidget {
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
         decoration: BoxDecoration(
-          color: selected
-              ? accent.withValues(alpha: 0.12)
-              : AppColors.surfaceContainer,
+          color: AppColors.card,
           borderRadius: AppRadius.cardR,
-          border: Border.all(
-            color: selected ? accent : AppColors.outline,
-            width: selected ? 2 : 1,
-          ),
-          boxShadow:
-              selected ? AppColors.glow(accent, blur: 20, opacity: 0.18) : null,
+          border: selected
+              ? Border.all(color: AppColors.deepGreen, width: 2)
+              : null,
+          boxShadow: selected ? null : AppColors.cardShadow,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(icon,
                 size: 30,
-                color: selected ? accent : AppColors.onSurfaceVariant),
+                color: selected ? AppColors.deepGreen : AppColors.mutedInk),
             const SizedBox(height: 12),
             Text(
               label,
@@ -88,39 +84,31 @@ class RadioOptionCard extends StatelessWidget {
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.all(AppSpacing.sm + 2),
         decoration: BoxDecoration(
-          color: selected
-              ? accent.withValues(alpha: 0.10)
-              : AppColors.surfaceContainer,
+          color: AppColors.card,
           borderRadius: AppRadius.cardR,
-          border: Border.all(
-            color: selected ? accent : AppColors.outline,
-            width: selected ? 2 : 1,
-          ),
+          border: selected
+              ? Border.all(color: AppColors.deepGreen, width: 2)
+              : null,
+          boxShadow: selected ? null : AppColors.cardShadow,
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             AnimatedContainer(
               duration: const Duration(milliseconds: 180),
-              width: 22,
-              height: 22,
-              margin: const EdgeInsets.only(top: 2),
+              width: 24,
+              height: 24,
+              margin: const EdgeInsets.only(top: 1),
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                border: Border.all(
-                  color: selected ? accent : AppColors.outline,
-                  width: 2,
-                ),
+                color: selected ? AppColors.deepGreen : Colors.transparent,
+                border: selected
+                    ? null
+                    : Border.all(color: AppColors.lineStrong, width: 2),
               ),
               child: selected
-                  ? Center(
-                      child: Container(
-                        width: 10,
-                        height: 10,
-                        decoration: BoxDecoration(
-                            color: accent, shape: BoxShape.circle),
-                      ),
-                    )
+                  ? const Icon(Icons.check_rounded,
+                      size: 16, color: Colors.white)
                   : null,
             ),
             const SizedBox(width: 14),
@@ -170,22 +158,20 @@ class MealTypeTile extends StatelessWidget {
         duration: const Duration(milliseconds: 160),
         padding: const EdgeInsets.symmetric(vertical: 18),
         decoration: BoxDecoration(
-          color: selected ? accent : AppColors.surfaceContainer,
+          color: selected ? AppColors.ink : AppColors.card,
           borderRadius: AppRadius.cardR,
-          border: Border.all(color: selected ? accent : AppColors.outline),
-          boxShadow:
-              selected ? AppColors.glow(accent, blur: 18, opacity: 0.25) : null,
+          boxShadow: selected ? null : AppColors.cardShadow,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(icon,
-                size: 26, color: selected ? AppColors.onPrimary : accent),
+                size: 26, color: selected ? Colors.white : AppColors.deepGreen),
             const SizedBox(height: 8),
             Text(
               label,
               style: AppText.bodyBold(
-                color: selected ? AppColors.onPrimary : AppColors.onSurface,
+                color: selected ? Colors.white : AppColors.onSurface,
               ),
             ),
           ],

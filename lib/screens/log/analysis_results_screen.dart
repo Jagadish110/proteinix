@@ -206,43 +206,14 @@ class _AnalysisResultsScreenState extends ConsumerState<AnalysisResultsScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: const TerraAppBar(title: 'Analysis Results'),
+      appBar: const TerraAppBar(title: 'Results'),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(
             AppSpacing.page, AppSpacing.md, AppSpacing.page, 120),
         children: [
           if (widget.image != null) _hero(),
           const SizedBox(height: AppSpacing.md),
-          Center(
-              child:
-                  Text('ESTIMATED ENERGY', style: AppText.labelCaps(size: 11))),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text('$_calories',
-                  style: AppText.display(color: AppColors.primary)
-                      .copyWith(fontSize: 64)),
-              const SizedBox(width: 6),
-              Text('kcal',
-                  style: AppText.headlineLg(color: AppColors.onSurfaceVariant)),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Center(
-            child: Text(
-              widget.result.portionEstimationMethod.isNotEmpty
-                  ? widget.result.portionEstimationMethod
-                  : 'Based on the detected ingredients and typical portion sizes.',
-              textAlign: TextAlign.center,
-              style: AppText.body(color: AppColors.onSurfaceVariant)
-                  .copyWith(height: 1.5),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          _breakdownCard(),
+          _energyHero(),
           if (profile != null) _insightCard(profile, todayLog),
           const SizedBox(height: AppSpacing.gutter),
           const SectionLabel('Meal type'),
@@ -252,8 +223,8 @@ class _AnalysisResultsScreenState extends ConsumerState<AnalysisResultsScreen> {
             selected: _mealType,
             labelBuilder: (t) =>
                 MealScheduleService.labelFor(ref.read(mealScheduleProvider), t),
-            activeColor: AppColors.primary,
-            activeTextColor: AppColors.onPrimary,
+            activeColor: AppColors.ink,
+            activeTextColor: Colors.white,
             onChanged: (t) => setState(() => _mealType = t),
           ),
           const SizedBox(height: AppSpacing.md),
@@ -265,7 +236,7 @@ class _AnalysisResultsScreenState extends ConsumerState<AnalysisResultsScreen> {
               icon: Icons.no_food_rounded,
               title: 'Nothing detected',
               message: 'Go back and try a clearer photo or description.',
-              accent: AppColors.error,
+              accent: AppColors.rose,
             ),
         ],
       ),
@@ -276,18 +247,18 @@ class _AnalysisResultsScreenState extends ConsumerState<AnalysisResultsScreen> {
           child: Row(
             children: [
               PillButton(
-                label: 'Save routine',
+                label: 'Save quick pick',
                 tone: PillTone.outline,
                 icon: Icons.bookmark_add_outlined,
-                glow: false,
                 expand: false,
                 onPressed: _items.isEmpty ? null : _saveRoutine,
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: PillButton(
-                  label: 'Log meal',
-                  icon: Icons.check_rounded,
+                  label:
+                      'Add to ${MealScheduleService.labelFor(ref.watch(mealScheduleProvider), _mealType)}',
+                  tone: PillTone.lime,
                   loading: _saving,
                   onPressed: _items.isEmpty || _saving ? null : _log,
                 ),
@@ -295,6 +266,91 @@ class _AnalysisResultsScreenState extends ConsumerState<AnalysisResultsScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  /// The one strong card: calories in Number style, a confidence tag, then
+  /// protein first. Photo estimates always say "About"; barcode and typed
+  /// values show exact figures.
+  Widget _energyHero() {
+    final estimated = widget.image != null;
+    final conf = widget.result.confidence.trim();
+    final confLabel = conf.isEmpty
+        ? null
+        : '${conf[0].toUpperCase()}${conf.substring(1).toLowerCase()} confidence';
+
+    Widget col(String label, double g) => Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label.toUpperCase(),
+                  style: AppText.labelCaps(color: AppColors.mint)),
+              const SizedBox(height: 2),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text('${g.round()} g',
+                    style: AppText.number(color: Colors.white, size: 26)),
+              ),
+            ],
+          ),
+        );
+
+    return HeroCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text('THIS MEAL',
+                  style: AppText.labelCaps(color: AppColors.amberSoft)),
+              const Spacer(),
+              if (estimated && confLabel != null) SpecTag(confLabel),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text.rich(TextSpan(children: [
+                    TextSpan(
+                      text: '${estimated ? 'About ' : ''}${_protein.round()}',
+                      style: AppText.number(color: Colors.white, size: 52),
+                    ),
+                    TextSpan(
+                      text: ' g protein',
+                      style: AppText.bodyBold(color: AppColors.mintTint)
+                          .copyWith(fontSize: 20),
+                    ),
+                  ])),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text('$_calories kcal',
+                  style: AppText.headlineMd(color: Colors.white)),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              col('Carbs', _carbs),
+              const SizedBox(width: 12),
+              col('Fat', _fat),
+              const SizedBox(width: 12),
+              col('Fibre', _fiber),
+            ],
+          ),
+          if (widget.result.portionEstimationMethod.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Text(widget.result.portionEstimationMethod,
+                style: AppText.bodySm(color: AppColors.mintTint)),
+          ],
+        ],
       ),
     );
   }
@@ -349,51 +405,6 @@ class _AnalysisResultsScreenState extends ConsumerState<AnalysisResultsScreen> {
     );
   }
 
-  Widget _breakdownCard() {
-    return TerraCard(
-      child: Column(
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text('Nutritional Breakdown', style: AppText.headlineMd()),
-              Text(widget.result.confidence.toUpperCase(),
-                  style: AppText.labelCaps(color: _confidenceColor, size: 11)),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-          LayoutBuilder(
-            builder: (context, c) {
-              const gap = 12.0;
-              final ring = ((c.maxWidth - gap * 3) / 4).clamp(44.0, 66.0);
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                      child:
-                          _macro('Protein', _protein, AppColors.protein, ring)),
-                  const SizedBox(width: gap),
-                  Expanded(
-                      child: _macro('Carbs', _carbs, AppColors.carbs, ring)),
-                  const SizedBox(width: gap),
-                  Expanded(child: _macro('Fats', _fat, AppColors.fat, ring)),
-                  const SizedBox(width: gap),
-                  Expanded(
-                      child: _macro('Fiber', _fiber, AppColors.fiber, ring)),
-                ],
-              );
-            },
-          ),
-          if (widget.result.calorieCheck.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.sm),
-            Text(widget.result.calorieCheck,
-                textAlign: TextAlign.center, style: AppText.labelCaps(size: 9)),
-          ],
-        ],
-      ),
-    );
-  }
-
   /// Folds this meal's macros into today's already-logged totals and shows
   /// what's left against the user's goals — computed instantly from local
   /// state, no API call, so it updates live as portions are edited above.
@@ -405,8 +416,8 @@ class _AnalysisResultsScreenState extends ConsumerState<AnalysisResultsScreen> {
     final String message;
     if (profile.calorieGoal > 0 && consumedCal > profile.calorieGoal) {
       final over = consumedCal - profile.calorieGoal;
-      message = "This meal puts you $over kcal over today's budget. A "
-          'lighter next meal or a short walk can help balance it out.';
+      message = 'This meal puts you $over kcal over today. A lighter next '
+          'meal or a short walk evens it out.';
     } else {
       final remCal =
           (profile.calorieGoal - consumedCal).clamp(0, profile.calorieGoal);
@@ -422,55 +433,26 @@ class _AnalysisResultsScreenState extends ConsumerState<AnalysisResultsScreen> {
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.gutter),
       child: TerraCard(
-        color: AppColors.secondary.withValues(alpha: 0.08),
-        borderColor: AppColors.secondary.withValues(alpha: 0.3),
+        color: AppColors.amberTint,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                const Icon(Icons.auto_awesome_rounded,
-                    color: AppColors.secondary, size: 18),
+                const Icon(Icons.lightbulb_outline_rounded,
+                    color: AppColors.amberInk, size: 18),
                 const SizedBox(width: 8),
-                Text('AI INSIGHT',
-                    style: AppText.labelCaps(
-                        color: AppColors.secondary, size: 11)),
+                Text('AFTER THIS MEAL',
+                    style: AppText.labelCaps(color: AppColors.amberInk)),
               ],
             ),
             const SizedBox(height: 8),
-            Text(message, style: AppText.body().copyWith(height: 1.5)),
+            Text(message,
+                style: AppText.body(color: AppColors.amberInk)
+                    .copyWith(height: 1.5)),
           ],
         ),
       ),
-    );
-  }
-
-  Widget _macro(String label, double grams, Color color, double size) {
-    // Ring fill is relative to the largest macro so the group reads comparatively.
-    final maxG = [_protein, _carbs, _fat, _fiber]
-        .fold<double>(1, (m, v) => v > m ? v : m);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        ProgressRing(
-          value: grams / maxG,
-          color: color,
-          size: size,
-          strokeWidth: 5,
-          center: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text('${grams.round()}g',
-                style: AppText.labelCaps(color: AppColors.onSurface, size: 10)),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          label.toUpperCase(),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: AppText.labelCaps(size: 9),
-        ),
-      ],
     );
   }
 
@@ -480,14 +462,11 @@ class _AnalysisResultsScreenState extends ConsumerState<AnalysisResultsScreen> {
       padding: const EdgeInsets.only(bottom: 12),
       child: TerraCard(
         padding: const EdgeInsets.all(14),
-        elevated: false,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                FoodIcon(foodName: item.name, size: 44),
-                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -527,7 +506,7 @@ class _AnalysisResultsScreenState extends ConsumerState<AnalysisResultsScreen> {
                           children: [
                             Text(
                               '${item.quantity.toStringAsFixed(item.unit == 'kg' ? 2 : 0)} ${item.unit}',
-                              style: AppText.bodySm(color: AppColors.primary)
+                              style: AppText.bodySm(color: AppColors.deepGreen)
                                   .copyWith(
                                       decoration: TextDecoration.underline,
                                       fontWeight: FontWeight.w700),
@@ -566,7 +545,7 @@ class _AnalysisResultsScreenState extends ConsumerState<AnalysisResultsScreen> {
                 const SizedBox(width: 8),
                 _stepper(Icons.close_rounded,
                     () => setState(() => _items.removeAt(i)),
-                    color: AppColors.error),
+                    color: AppColors.rose),
               ],
             ),
           ],
@@ -581,14 +560,13 @@ class _AnalysisResultsScreenState extends ConsumerState<AnalysisResultsScreen> {
         onTap: onTap,
         behavior: HitTestBehavior.opaque,
         child: Container(
-          width: 30,
-          height: 30,
-          decoration: BoxDecoration(
-            color: AppColors.surfaceContainerHigh,
+          width: 36,
+          height: 36,
+          decoration: const BoxDecoration(
+            color: AppColors.mintTint,
             shape: BoxShape.circle,
-            border: Border.all(color: AppColors.outline),
           ),
-          child: Icon(icon, size: 16, color: color),
+          child: Icon(icon, size: 18, color: color),
         ),
       );
 }

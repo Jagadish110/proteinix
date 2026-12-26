@@ -66,33 +66,29 @@ class _PillButtonState extends State<PillButton> {
 
   ({Color bg, Color fg, Color? border}) get _palette {
     switch (widget.tone) {
+      // Primary: ink fill, white text.
       case PillTone.primary:
-        return (bg: AppColors.primary, fg: AppColors.onPrimary, border: null);
+        return (bg: AppColors.ink, fg: Colors.white, border: null);
+      // Green variant.
       case PillTone.hot:
-        return (bg: AppColors.primaryContainer, fg: Colors.white, border: null);
+        return (bg: AppColors.deepGreen, fg: Colors.white, border: null);
+      // Amber variant: ink text — never white or amber text on amber.
       case PillTone.lime:
-        return (
-          bg: AppColors.secondaryContainer,
-          fg: AppColors.onSecondaryContainer,
-          border: null
-        );
+        return (bg: AppColors.amber, fg: AppColors.ink, border: null);
+      // Outlined: white with a 1.5px strong line.
       case PillTone.outline:
         return (
-          bg: Colors.transparent,
-          fg: AppColors.onSurface,
-          border: AppColors.outline
+          bg: AppColors.card,
+          fg: AppColors.ink,
+          border: AppColors.lineStrong
         );
       case PillTone.neutral:
-        return (
-          bg: AppColors.surfaceContainerHigh,
-          fg: AppColors.onSurface,
-          border: AppColors.outline
-        );
+        return (bg: AppColors.card, fg: AppColors.ink, border: AppColors.line);
       case PillTone.danger:
         return (
-          bg: Colors.transparent,
-          fg: AppColors.tertiaryContainer,
-          border: AppColors.tertiaryContainer
+          bg: AppColors.card,
+          fg: AppColors.rose,
+          border: AppColors.roseTint
         );
     }
   }
@@ -101,11 +97,11 @@ class _PillButtonState extends State<PillButton> {
   Widget build(BuildContext context) {
     final p = _palette;
     final enabled = widget.onPressed != null && !widget.loading;
-    final showGlow = widget.glow &&
-        enabled &&
-        (widget.tone == PillTone.primary ||
-            widget.tone == PillTone.hot ||
-            widget.tone == PillTone.lime);
+    // Disabled is a flat track-coloured pill with muted text, not a faded one.
+    final disabled = widget.onPressed == null && !widget.loading;
+    final bg = disabled ? AppColors.track : p.bg;
+    final fg = disabled ? AppColors.mutedInk : p.fg;
+    final border = disabled ? null : p.border;
 
     return GestureDetector(
       onTapDown: enabled ? (_) => setState(() => _down = true) : null,
@@ -113,10 +109,10 @@ class _PillButtonState extends State<PillButton> {
       onTapUp: enabled ? (_) => setState(() => _down = false) : null,
       onTap: enabled ? widget.onPressed : null,
       child: AnimatedScale(
-        scale: _down ? 0.96 : 1,
-        duration: const Duration(milliseconds: 120),
+        scale: _down ? 0.97 : 1,
+        duration: const Duration(milliseconds: 130),
         child: AnimatedOpacity(
-          opacity: enabled ? 1 : 0.45,
+          opacity: 1,
           duration: const Duration(milliseconds: 150),
           child: Container(
             height: widget.height,
@@ -125,12 +121,13 @@ class _PillButtonState extends State<PillButton> {
                 ? null
                 : const EdgeInsets.symmetric(horizontal: AppSpacing.md),
             decoration: BoxDecoration(
-              color: p.bg,
+              color: bg,
               borderRadius: AppRadius.pill,
-              border: p.border == null ? null : Border.all(color: p.border!),
-              boxShadow: showGlow
-                  ? AppColors.glow(p.bg, blur: 28, opacity: 0.3)
-                  : null,
+              border: border == null
+                  ? null
+                  : Border.all(
+                      color: border,
+                      width: widget.tone == PillTone.outline ? 1.5 : 1),
             ),
             child: Center(
               child: widget.loading
@@ -139,7 +136,7 @@ class _PillButtonState extends State<PillButton> {
                       height: 22,
                       child: CircularProgressIndicator(
                         strokeWidth: 2.5,
-                        valueColor: AlwaysStoppedAnimation(p.fg),
+                        valueColor: AlwaysStoppedAnimation(fg),
                       ),
                     )
                   : Row(
@@ -150,7 +147,7 @@ class _PillButtonState extends State<PillButton> {
                               width: 20, height: 20, child: widget.leading),
                           const SizedBox(width: 10),
                         ] else if (widget.icon != null) ...[
-                          Icon(widget.icon, size: 20, color: p.fg),
+                          Icon(widget.icon, size: 20, color: fg),
                           const SizedBox(width: 10),
                         ],
                         Flexible(
@@ -158,15 +155,15 @@ class _PillButtonState extends State<PillButton> {
                             widget.uppercase
                                 ? widget.label.toUpperCase()
                                 : widget.label,
-                            style: AppText.button(color: p.fg).copyWith(
-                              letterSpacing: widget.uppercase ? 1.2 : 0.3,
+                            style: AppText.button(color: fg).copyWith(
+                              letterSpacing: widget.uppercase ? 1.2 : 0.1,
                             ),
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
                         if (widget.trailingIcon != null) ...[
                           const SizedBox(width: 10),
-                          Icon(widget.trailingIcon, size: 20, color: p.fg),
+                          Icon(widget.trailingIcon, size: 20, color: fg),
                         ],
                       ],
                     ),
@@ -204,9 +201,10 @@ class MiniPill extends StatelessWidget {
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        constraints: const BoxConstraints(minHeight: 44),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         decoration: BoxDecoration(
-          color: background ?? AppColors.surfaceContainerHigh,
+          color: background ?? AppColors.card,
           borderRadius: AppRadius.pill,
           border: Border.all(color: border ?? AppColors.outline),
         ),
@@ -214,10 +212,10 @@ class MiniPill extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (icon != null) ...[
-              Icon(icon, size: 14, color: fg),
-              const SizedBox(width: 5),
+              Icon(icon, size: 16, color: fg),
+              const SizedBox(width: 6),
             ],
-            Text(label, style: AppText.labelCaps(color: fg, size: 11)),
+            Text(label, style: AppText.bodyBold(color: fg)),
           ],
         ),
       ),
@@ -258,12 +256,8 @@ class IconBubble extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         color: background ??
-            (tinted
-                ? color.withValues(alpha: 0.15)
-                : AppColors.surfaceContainerHigh),
-        shape: BoxShape.circle,
-        border: tinted ? null : Border.all(color: AppColors.outline),
-        boxShadow: glow ? AppColors.glow(color, blur: 20, opacity: 0.25) : null,
+            (tinted ? color.withValues(alpha: 0.15) : AppColors.mintTint),
+        borderRadius: BorderRadius.circular(size * 0.3),
       ),
       child: Icon(icon, color: color, size: size * 0.45),
     );

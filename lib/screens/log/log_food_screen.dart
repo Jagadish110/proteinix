@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,13 +10,14 @@ import '../../core/utils/date_utils.dart';
 import '../../models/meal.dart';
 import '../../models/meal_slot.dart';
 import '../../providers/meal_schedule_provider.dart';
+import '../../services/food_db_service.dart';
+import '../../widgets/ui/proteinix_icon.dart';
 import '../../services/meal_schedule_service.dart';
 import '../../providers/daily_log_provider.dart';
 import '../../core/utils/entitlement_gate.dart';
 import '../../services/plan_limits.dart';
 import '../../services/routine_logger.dart';
 import '../../services/routine_service.dart';
-import '../../services/subscription_service.dart';
 import 'routine_sheets.dart';
 import '../../services/supabase_service.dart';
 import '../../widgets/ui/ui.dart';
@@ -46,9 +49,13 @@ typedef _Suggestion = ({
 /// common food, describe it to the AI, reuse a saved routine, or open the
 /// camera.
 class LogFoodScreen extends ConsumerStatefulWidget {
-  const LogFoodScreen({super.key, this.initialMealType});
+  const LogFoodScreen(
+      {super.key, this.initialMealType, this.autofocusSearch = false});
 
   final String? initialMealType;
+
+  /// Opens with the keyboard up, for the capture button's Search shortcut.
+  final bool autofocusSearch;
 
   @override
   ConsumerState<LogFoodScreen> createState() => _LogFoodScreenState();
@@ -407,6 +414,66 @@ class _LogFoodScreenState extends ConsumerState<LogFoodScreen> {
   final _search = TextEditingController();
   late String _mealType = widget.initialMealType ?? '';
 
+  /// Foods from the shared table: the most-logged ones for the empty search,
+  /// and name matches as the user types. They log through the same quantity
+  /// sheet as the built-in list, so nothing about logging changes.
+  List<SharedFood> _popular = const [];
+  List<SharedFood> _found = const [];
+  final Map<String, String> _sharedIds = {};
+  Timer? _searchDebounce;
+
+  /// A shared food as a quick-add row. A food with a typical serving (a roti, a
+  /// katori of dal) is logged by that unit; the rest by grams.
+  _Suggestion _fromShared(SharedFood f) {
+    _sharedIds[f.name] = f.id;
+    final g = f.servingG;
+    final label = f.servingLabel;
+    final byUnit = g != null &&
+        label != null &&
+        g > 0 &&
+        g <= 400 &&
+        label != '100g' &&
+        label != '30g';
+    if (byUnit) {
+      final m = g / 100;
+      return (
+        name: f.name,
+        unit: _FoodUnit.piece,
+        unitLabel: label,
+        defaultQty: 1,
+        step: 1,
+        minQty: 1,
+        maxQty: label == 'almond' ? 30 : 12,
+        kcal: f.kcal100 * m,
+        p: f.protein100 * m,
+        c: f.carbs100 * m,
+        f: f.fat100 * m,
+        fb: f.fiber100 * m,
+      );
+    }
+    return (
+      name: f.name,
+      unit: _FoodUnit.grams,
+      unitLabel: f.unit,
+      defaultQty: (g ?? 100).round(),
+      step: 10,
+      minQty: 10,
+      maxQty: 500,
+      kcal: f.kcal100,
+      p: f.protein100,
+      c: f.carbs100,
+      f: f.fat100,
+      fb: f.fiber100,
+    );
+  }
+
+  Future<void> _searchShared(String query) async {
+    final found = await FoodDbService.search(query);
+    if (mounted && _search.text.trim().toLowerCase() == query) {
+      setState(() => _found = found);
+    }
+  }
+
   /// Options come from the shared schedule, so a renamed or added slot shows
   /// up here without this screen knowing anything about reminders.
   List<MealTypeOption> _options(List<MealSlot> slots) => [
@@ -419,14 +486,29 @@ class _LogFoodScreenState extends ConsumerState<LogFoodScreen> {
       ];
   List<SavedRoutine> _routines = const [];
 
-  /// Free photo scans left today, or null when it does not apply — the plan
-  /// split is off, the user is on Pro, or it has not loaded yet.
-  int? _freeScansLeft;
+  /// False only when the Free / Pro split is on and this account is Free: the
+  /// plate, voice and type tiles then say "Pro".
+  bool _isPro = true;
 
   @override
   void initState() {
     super.initState();
-    _search.addListener(() => setState(() {}));
+    _search.addListener(() {
+      setState(() {});
+      // Ask the shared table once typing pauses; the built-in list answers
+      // instantly in the meantime.
+      _searchDebounce?.cancel();
+      final q = _search.text.trim().toLowerCase();
+      if (q.length < 2) {
+        if (_found.isNotEmpty) setState(() => _found = const []);
+        return;
+      }
+      _searchDebounce =
+          Timer(const Duration(milliseconds: 300), () => _searchShared(q));
+    });
+    FoodDbService.popular().then((p) {
+      if (mounted && p.isNotEmpty) setState(() => _popular = p);
+    });
     // Preselect from the user's own schedule rather than fixed clock hours —
     // someone whose dinner reminder is 21:30 should not land on "snack". The
     // provider is seeded synchronously, so this needs no loading state.
@@ -440,18 +522,17 @@ class _LogFoodScreenState extends ConsumerState<LogFoodScreen> {
         if (mounted) setState(() => _routines = r);
       });
     }
-    _loadFreeScans();
+    _loadPlan();
   }
 
-  Future<void> _loadFreeScans() async {
-    if (!kEnforcePremium) return;
-    if (await SubscriptionService.instance.isEntitled()) return;
-    final left = await PlanLimits.freeScansLeft();
-    if (mounted) setState(() => _freeScansLeft = left);
+  Future<void> _loadPlan() async {
+    final pro = await PlanLimits.hasProAccess();
+    if (mounted) setState(() => _isPro = pro);
   }
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _search.dispose();
     super.dispose();
   }
@@ -496,6 +577,9 @@ class _LogFoodScreenState extends ConsumerState<LogFoodScreen> {
     final uid = SupabaseService.currentUserId;
     if (uid == null) return;
     final macros = _scaled(s, qty);
+    // Counts towards the food's popularity in the shared table.
+    final sharedId = _sharedIds[s.name];
+    if (sharedId != null) unawaited(FoodDbService.bump([sharedId]));
     try {
       await MealService.addMeal(
         ref,
@@ -563,6 +647,13 @@ class _LogFoodScreenState extends ConsumerState<LogFoodScreen> {
   Future<void> _addOwnDish() async {
     final uid = SupabaseService.currentUserId;
     if (uid == null) return;
+    // Free keeps three saved dishes; the fourth is a Pro feature.
+    if (_routines.length >= PlanLimits.freeQuickPicks &&
+        !await requireEntitlement(context, ref,
+            feature: ProFeature.quickPicks)) {
+      return;
+    }
+    if (!mounted) return;
     final saved = await showOwnDishSheet(context, uid: uid);
     if (saved == null || !mounted) return;
     setState(() => _routines = [saved, ..._routines]);
@@ -588,11 +679,24 @@ class _LogFoodScreenState extends ConsumerState<LogFoodScreen> {
   Widget build(BuildContext context) {
     final slots = ref.watch(mealScheduleProvider);
     final query = _search.text.trim().toLowerCase();
-    final results = query.isEmpty
+    final local = query.isEmpty
         ? _suggestions
         : _suggestions
             .where((s) => s.name.toLowerCase().contains(query))
             .toList();
+    // Shared-table foods: the most-logged ones when nothing is typed, name
+    // matches otherwise. Built-in rows win a tie on name.
+    final shared = <_Suggestion>[
+      for (final f in (query.isEmpty ? _popular : _found))
+        if (!local.any((s) => s.name.toLowerCase() == f.name.toLowerCase()))
+          _fromShared(f),
+    ];
+    final results = query.isEmpty && shared.isNotEmpty
+        ? [
+            ...shared,
+            ...local.where((s) => !shared.any((x) => x.name == s.name))
+          ]
+        : [...local, ...shared];
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -621,6 +725,7 @@ class _LogFoodScreenState extends ConsumerState<LogFoodScreen> {
             const SizedBox(height: AppSpacing.md),
             TerraField(
               controller: _search,
+              autofocus: widget.autofocusSearch,
               hint: 'Search food items…',
               icon: Icons.search_rounded,
               textCapitalization: TextCapitalization.none,
@@ -633,113 +738,124 @@ class _LogFoodScreenState extends ConsumerState<LogFoodScreen> {
                     ),
             ),
             const SizedBox(height: AppSpacing.md),
-            // Four ways in, as a 2×2 grid. The two free ones are coloured;
-            // the AI ones are white, and say "Pro" to a Free user.
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: _actionTile(
-                      title: 'Snap your plate',
-                      subtitle: _freeScansLeft == null
-                          ? 'Photo to calories'
-                          : _freeScansLeft == 0
-                              ? 'Free scans used today'
-                              : '$_freeScansLeft of '
-                                  '${PlanLimits.freeScansPerDay} free scans '
-                                  'left',
-                      icon: Icons.photo_camera_rounded,
-                      background: AppColors.primary,
-                      foreground: AppColors.onPrimary,
-                      muted: AppColors.primaryFixed,
-                      onTap: () async {
-                        await context.push('/scan', extra: _mealType);
-                        // A scan may just have been used.
-                        if (mounted) _loadFreeScans();
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _actionTile(
-                      title: 'Scan barcode',
-                      subtitle: 'Always free',
-                      icon: Icons.qr_code_scanner_rounded,
-                      background: AppColors.secondaryContainer,
-                      foreground: AppColors.inverseSurface,
-                      muted: AppColors.onSecondaryFixed,
-                      onTap: () => context.push('/barcode', extra: _mealType),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: _actionTile(
-                      title: 'Say it',
-                      subtitle: _freeScansLeft == null ? 'Hands free' : 'Pro',
-                      icon: Icons.mic_rounded,
-                      onTap: () =>
-                          context.push('/log-food/voice', extra: _mealType),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _actionTile(
-                      title: 'Describe it',
-                      subtitle:
-                          _freeScansLeft == null ? 'In plain words' : 'Pro',
-                      icon: Icons.edit_note_rounded,
-                      onTap: () =>
-                          context.push('/log-food/ai', extra: _mealType),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            SectionHeading(
-              'Quick Picks',
-              actionLabel: 'Add your own dish',
-              onAction: _addOwnDish,
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            if (_routines.isEmpty)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Text(
-                  'Dishes you save show up here, ready to log in one tap.',
-                  style: AppText.bodySm(color: AppColors.onSurfaceVariant),
-                ),
-              )
-            else
-              ..._routines.take(6).map(
-                    (r) => Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: TerraListRow(
-                        title: r.name,
-                        subtitle: _routineSubtitle(r),
-                        icon: Icons.history_rounded,
-                        iconColor: AppColors.primary,
-                        // The row itself logs one portion in a single tap;
-                        // this is the way in for half, or two.
-                        trailing: MiniPill(
-                          label: 'Portions',
-                          background: AppColors.surfaceContainerHigh,
-                          onTap: () => _logRoutineByPortion(r),
-                        ),
-                        onTap: () => _logRoutine(r),
+            // While searching, only the results are shown so they read clearly.
+            if (query.isEmpty) ...[
+              // Four ways in, as a 2×2 grid. The two free ones are coloured;
+              // the AI ones are white, and say "Pro" to a Free user.
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _actionTile(
+                        title: 'Snap your plate',
+                        subtitle: _isPro ? 'Photo to calories' : 'Pro',
+                        glyph: ProteinixGlyph.plate,
+                        background: AppColors.primary,
+                        foreground: AppColors.onPrimary,
+                        muted: AppColors.primaryFixed,
+                        onTap: () async {
+                          if (!await requireEntitlement(context, ref,
+                              feature: ProFeature.photoScan)) {
+                            return;
+                          }
+                          if (!context.mounted) return;
+                          context.push('/scan', extra: _mealType);
+                        },
                       ),
                     ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _actionTile(
+                        title: 'Scan barcode',
+                        subtitle: 'Always free',
+                        glyph: ProteinixGlyph.barcode,
+                        background: AppColors.secondaryContainer,
+                        foreground: AppColors.inverseSurface,
+                        muted: AppColors.onSecondaryFixed,
+                        onTap: () => context.push('/barcode', extra: _mealType),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _actionTile(
+                        title: 'Say it',
+                        subtitle: _isPro ? 'Hands free' : 'Pro',
+                        glyph: ProteinixGlyph.mic,
+                        onTap: () async {
+                          if (!await requireEntitlement(context, ref,
+                              feature: ProFeature.voiceLog)) {
+                            return;
+                          }
+                          if (!context.mounted) return;
+                          context.push('/log-food/voice', extra: _mealType);
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _actionTile(
+                        title: 'Describe it',
+                        subtitle: _isPro ? 'In plain words' : 'Pro',
+                        glyph: ProteinixGlyph.describe,
+                        onTap: () async {
+                          if (!await requireEntitlement(context, ref,
+                              feature: ProFeature.textLog)) {
+                            return;
+                          }
+                          if (!context.mounted) return;
+                          context.push('/log-food/ai', extra: _mealType);
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              SectionHeading(
+                'Quick Picks',
+                actionLabel: 'Add your own dish',
+                onAction: _addOwnDish,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              if (_routines.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text(
+                    'Dishes you save show up here, ready to log in one tap.',
+                    style: AppText.bodySm(color: AppColors.onSurfaceVariant),
                   ),
-            const SizedBox(height: AppSpacing.md),
-            SectionHeading(query.isEmpty ? 'Suggested Foods' : 'Results'),
+                )
+              else
+                ..._routines.take(6).map(
+                      (r) => Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: TerraListRow(
+                          title: r.name,
+                          subtitle: _routineSubtitle(r),
+                          icon: Icons.history_rounded,
+                          iconColor: AppColors.primary,
+                          // The row itself logs one portion in a single tap;
+                          // this is the way in for half, or two.
+                          trailing: MiniPill(
+                            label: 'Portions',
+                            background: AppColors.surfaceContainerHigh,
+                            onTap: () => _logRoutineByPortion(r),
+                          ),
+                          onTap: () => _logRoutine(r),
+                        ),
+                      ),
+                    ),
+              const SizedBox(height: AppSpacing.md),
+            ],
+            SectionHeading(query.isEmpty ? 'Popular foods' : 'Results'),
             const SizedBox(height: AppSpacing.sm),
             if (results.isEmpty)
               TerraEmptyState(
@@ -764,7 +880,6 @@ class _LogFoodScreenState extends ConsumerState<LogFoodScreen> {
                     title: s.name,
                     subtitle:
                         '${_scaled(s, s.defaultQty).kcal} kcal · ${_qtyLabel(s, s.defaultQty)}',
-                    leading: FoodIcon(foodName: s.name, size: 48),
                     trailing: MiniPill(
                       label: 'Add',
                       background: AppColors.primary,
@@ -787,7 +902,7 @@ class _LogFoodScreenState extends ConsumerState<LogFoodScreen> {
   Widget _actionTile({
     required String title,
     required String subtitle,
-    required IconData icon,
+    required ProteinixGlyph glyph,
     required VoidCallback onTap,
     Color background = AppColors.surfaceContainer,
     Color foreground = AppColors.onSurface,
@@ -811,7 +926,7 @@ class _LogFoodScreenState extends ConsumerState<LogFoodScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Icon(icon, color: foreground, size: 26),
+              ProteinixIcon(glyph, color: foreground, size: 28),
               const SizedBox(height: 18),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

@@ -29,8 +29,7 @@ int stepsFrom(int raw, int baseline) => (raw - baseline).clamp(0, 999999);
 void main() {
   group('steady state', () {
     test('keeps the baseline while the day and the boot both hold', () {
-      final b = baselineFor(
-          raw: 108000, lastRaw: 107500, baseline: 100000);
+      final b = baselineFor(raw: 108000, lastRaw: 107500, baseline: 100000);
       expect(b, 100000);
       expect(stepsFrom(108000, b), 8000);
     });
@@ -54,25 +53,22 @@ void main() {
     test('keeps accumulating on top after the rebase', () {
       // Second reading of the same boot: no longer lower than the last raw, so
       // the negative baseline just stays put.
-      final b = baselineFor(
-          raw: 900, lastRaw: 5, baseline: -8000,
-          todaySteps: 8005);
+      final b =
+          baselineFor(raw: 900, lastRaw: 5, baseline: -8000, todaySteps: 8005);
       expect(b, -8000);
       expect(stepsFrom(900, b), 8900);
     });
 
     test('survives a second reboot on the same day', () {
-      final b = baselineFor(
-          raw: 3, lastRaw: 900, baseline: -8000,
-          todaySteps: 8900);
+      final b =
+          baselineFor(raw: 3, lastRaw: 900, baseline: -8000, todaySteps: 8900);
       expect(stepsFrom(3, b), 8903);
     });
 
     // A reboot before any steps were logged today is still a reboot; it just
     // has nothing to carry.
     test('is a no-op when the day had no steps yet', () {
-      final b = baselineFor(
-          raw: 4, lastRaw: 50000, baseline: 50000);
+      final b = baselineFor(raw: 4, lastRaw: 50000, baseline: 50000);
       expect(stepsFrom(4, b), 4);
     });
   });

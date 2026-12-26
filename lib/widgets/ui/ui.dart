@@ -1,4 +1,4 @@
-/// Vigor Obsidian widget kit — single import for every screen.
+/// Proteinix widget kit — single import for every screen.
 library;
 
 export 'floating_nav_bar.dart';
@@ -18,3 +18,5 @@ export 'terra_card.dart';
 export 'terra_field.dart';
 export 'today_progress.dart';
 export 'voice_pulse.dart';
+export 'spec_widgets.dart';
+export 'spec_ring.dart';

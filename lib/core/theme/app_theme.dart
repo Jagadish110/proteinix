@@ -96,10 +96,10 @@ class AppTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primary,
-          foregroundColor: AppColors.onPrimary,
-          disabledBackgroundColor: AppColors.surfaceContainerHigh,
-          disabledForegroundColor: AppColors.onSurfaceVariant,
+          backgroundColor: AppColors.ink,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: AppColors.track,
+          disabledForegroundColor: AppColors.mutedInk,
           minimumSize: const Size.fromHeight(56),
           elevation: 0,
           shape: RoundedRectangleBorder(borderRadius: AppRadius.pill),
@@ -109,66 +109,64 @@ class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: AppColors.onSurface,
-          backgroundColor: AppColors.surfaceContainer,
+          backgroundColor: AppColors.card,
           minimumSize: const Size.fromHeight(56),
-          side: const BorderSide(color: AppColors.outline),
+          side: const BorderSide(color: AppColors.lineStrong, width: 1.5),
           shape: RoundedRectangleBorder(borderRadius: AppRadius.pill),
           textStyle: AppText.button(),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: AppColors.primary,
+          foregroundColor: AppColors.deepGreen,
+          minimumSize: const Size(44, 44),
           textStyle: AppText.bodyBold(),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: AppColors.surfaceContainerLow,
+        fillColor: AppColors.card,
         hintStyle: AppText.body(color: AppColors.onSurfaceVariant),
         labelStyle: AppText.body(color: AppColors.onSurfaceVariant),
         prefixIconColor: AppColors.onSurfaceVariant,
         suffixIconColor: AppColors.onSurfaceVariant,
         contentPadding:
-            const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         border: OutlineInputBorder(
-          borderRadius: AppRadius.pill,
-          borderSide: const BorderSide(color: AppColors.outline),
+          borderRadius: AppRadius.fieldR,
+          borderSide: const BorderSide(color: AppColors.line),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: AppRadius.pill,
-          borderSide: const BorderSide(color: AppColors.outline),
+          borderRadius: AppRadius.fieldR,
+          borderSide: const BorderSide(color: AppColors.line),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: AppRadius.pill,
-          borderSide: const BorderSide(color: AppColors.primary, width: 2),
+          borderRadius: AppRadius.fieldR,
+          borderSide: const BorderSide(color: AppColors.deepGreen, width: 2),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: AppRadius.pill,
-          borderSide: const BorderSide(color: AppColors.error),
-        ),
-        focusedErrorBorder: OutlineInputBorder(
-          borderRadius: AppRadius.pill,
+          borderRadius: AppRadius.fieldR,
           borderSide: const BorderSide(color: AppColors.error, width: 2),
         ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: AppRadius.fieldR,
+          borderSide: const BorderSide(color: AppColors.error, width: 2),
+        ),
+        errorStyle: AppText.bodySm(color: AppColors.error),
       ),
       switchTheme: SwitchThemeData(
-        thumbColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected)
-              ? AppColors.onPrimary
-              : AppColors.onSurfaceVariant,
-        ),
+        thumbColor: const WidgetStatePropertyAll(Colors.white),
         trackColor: WidgetStateProperty.resolveWith(
           (s) => s.contains(WidgetState.selected)
-              ? AppColors.primary
-              : AppColors.surfaceContainerHigh,
+              ? AppColors.deepGreen
+              : AppColors.lineStrong,
         ),
-        trackOutlineColor: const WidgetStatePropertyAll(AppColors.outline),
+        trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
       ),
       sliderTheme: const SliderThemeData(
-        activeTrackColor: AppColors.primary,
+        activeTrackColor: AppColors.deepGreen,
         inactiveTrackColor: AppColors.track,
-        thumbColor: AppColors.primary,
+        thumbColor: AppColors.deepGreen,
         overlayColor: Color(0x330B5D3F),
       ),
       progressIndicatorTheme: const ProgressIndicatorThemeData(
@@ -177,33 +175,35 @@ class AppTheme {
         circularTrackColor: AppColors.track,
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: AppColors.surfaceContainer,
-        selectedColor: AppColors.primary,
-        side: const BorderSide(color: AppColors.outline),
-        labelStyle: AppText.bodySm(),
+        backgroundColor: AppColors.card,
+        selectedColor: AppColors.ink,
+        side: const BorderSide(color: AppColors.line),
+        labelStyle: AppText.bodyBold(),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
         shape: RoundedRectangleBorder(borderRadius: AppRadius.pill),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: AppColors.surfaceContainer,
+        backgroundColor: AppColors.card,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: AppRadius.cardR,
-          side: const BorderSide(color: AppColors.outline),
+          borderRadius: AppRadius.heroR,
         ),
         titleTextStyle: AppText.headlineMd(),
         contentTextStyle: AppText.body(color: AppColors.onSurfaceVariant),
       ),
       bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: AppColors.surfaceContainer,
+        backgroundColor: AppColors.card,
         surfaceTintColor: Colors.transparent,
+        modalBarrierColor: Color(0x8010201A),
         shape: RoundedRectangleBorder(
           borderRadius:
-              BorderRadius.vertical(top: Radius.circular(AppRadius.card)),
+              BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
         ),
       ),
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: AppColors.inverseSurface,
-        contentTextStyle: AppText.body(color: AppColors.inverseOnSurface),
+        backgroundColor: AppColors.ink,
+        contentTextStyle: AppText.body(color: Colors.white),
+        actionTextColor: AppColors.mint,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: AppRadius.xlR),
       ),

@@ -15,6 +15,16 @@ const DAILY_LIMITS: Record<string, number> = {
   vision: 30,
 };
 
+// Free plan: no AI at all (Coach, photo, text and voice logging are Pro).
+// Only applied when
+// ENFORCE_PREMIUM=true is set as a secret on this function (the same switch as
+// the app's `.env`), so nothing is restricted while the app is in testing.
+const FREE_LIMITS: Record<string, number> = {
+  text: 0,
+  vision: 0,
+};
+const ENFORCE_PREMIUM = Deno.env.get("ENFORCE_PREMIUM") === "true";
+
 // "latest" alias rather than a dated version (e.g. gemini-2.5-flash) --
 // Google periodically retires dated models for new API keys entirely
 // (confirmed 2026-08: gemini-2.5-flash/-lite both 404 as "no longer
@@ -98,10 +108,24 @@ Deno.serve(async (req: Request) => {
     global: { headers: { Authorization: authHeader } },
   });
 
+  // The plan is read from the database (written by the Razorpay webhook), never
+  // from anything the app sends. If it cannot be read, treat the user as Free.
+  let limits = DAILY_LIMITS;
+  if (ENFORCE_PREMIUM) {
+    const { data: pro } = await supabase.rpc("is_pro");
+    if (pro !== true) limits = FREE_LIMITS;
+  }
+  if (limits[kind] <= 0) {
+    return jsonResponse(
+      { error: "pro_required", message: "This is a Pro feature." },
+      402,
+    );
+  }
+
   const { data: quota, error: quotaError } = await supabase
     .rpc("check_and_increment_ai_usage", {
       p_kind: kind,
-      p_daily_limit: DAILY_LIMITS[kind],
+      p_daily_limit: limits[kind],
     })
     .single();
 

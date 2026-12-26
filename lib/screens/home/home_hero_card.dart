@@ -58,7 +58,7 @@ class EnergyHeroCard extends StatelessWidget {
             style: AppText.bodySm(color: _muted)
                 .copyWith(fontWeight: FontWeight.w600),
           ),
-          const Spacer(),
+          const SizedBox(height: 18),
           Row(
             children: [
               ProgressRing(
@@ -127,7 +127,7 @@ class EnergyHeroCard extends StatelessWidget {
               ),
             ],
           ),
-          const Spacer(),
+          const SizedBox(height: 18),
           Row(
             children: [
               Expanded(

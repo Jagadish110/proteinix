@@ -59,7 +59,7 @@ class _PortionSheetState extends State<_PortionSheet> {
             Text(r.name, style: AppText.headlineMd()),
             const SizedBox(height: 2),
             Text('How many portions?',
-                style: AppText.bodySm(color: AppColors.onSurfaceVariant)),
+                style: AppText.bodySm(color: AppColors.mutedInk)),
             const SizedBox(height: AppSpacing.sm),
             Wrap(
               spacing: 8,
@@ -68,22 +68,22 @@ class _PortionSheetState extends State<_PortionSheet> {
                 for (final p in RoutineLogger.portionChoices)
                   MiniPill(
                     label: RoutineLogger.portionLabel(p),
-                    background: p == _portions
-                        ? AppColors.primary
-                        : AppColors.surfaceContainer,
-                    foreground: p == _portions ? AppColors.onPrimary : null,
+                    background: p == _portions ? AppColors.ink : AppColors.card,
+                    border: p == _portions ? AppColors.ink : AppColors.line,
+                    foreground: p == _portions ? Colors.white : AppColors.ink,
                     onTap: () => setState(() => _portions = p),
                   ),
               ],
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              '$kcal kcal · ${protein.toStringAsFixed(1)}g protein',
-              style: AppText.bodyBold(),
+              '$kcal kcal · ${protein.toStringAsFixed(0)} g protein',
+              style: AppText.bodyBold(color: AppColors.amberInk),
             ),
             const SizedBox(height: AppSpacing.sm),
             PillButton(
               label: 'Add to ${widget.mealLabel}',
+              tone: PillTone.lime,
               onPressed: () => Navigator.pop(context, _portions),
             ),
           ],

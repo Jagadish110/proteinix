@@ -43,7 +43,8 @@ void main() {
   test('every catalog item resolves to a real category', () {
     final misses = [
       for (final (group, name) in terraFoodCatalog)
-        if (FoodIconResolver.resolve(name) == FoodCategory.other) '$group / $name',
+        if (FoodIconResolver.resolve(name) == FoodCategory.other)
+          '$group / $name',
     ];
     expect(misses, isEmpty, reason: '${misses.length} unmapped foods');
   });

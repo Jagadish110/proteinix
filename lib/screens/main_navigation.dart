@@ -1,31 +1,40 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/constants/strings.dart';
 import '../core/theme/app_colors.dart';
+import '../core/utils/entitlement_gate.dart';
 import '../core/utils/require_account.dart';
+import '../providers/meal_schedule_provider.dart';
+import '../services/meal_schedule_service.dart';
 import '../widgets/ui/ui.dart';
-import 'ai_coach/ai_coach_screen.dart';
 import 'home/home_screen.dart';
 import 'nutrition/nutrition_screen.dart';
 import 'progress/progress_screen.dart';
 
-class MainNavigation extends StatefulWidget {
+class MainNavigation extends ConsumerStatefulWidget {
   const MainNavigation({super.key});
   @override
-  State<MainNavigation> createState() => _MainNavigationState();
+  ConsumerState<MainNavigation> createState() => _MainNavigationState();
 }
 
-class _MainNavigationState extends State<MainNavigation> {
+class _MainNavigationState extends ConsumerState<MainNavigation> {
   /// Index 2 is the capture action — it opens the scanner instead of a tab.
   static const _captureIndex = 2;
 
+  /// Index 4 is the coach — it opens its own full screen, not a tab, so the
+  /// chat gets the whole display and a back arrow.
+  static const _coachIndex = 4;
+
   static const _destinations = [
-    NavDestination(icon: Icons.home_rounded, label: AppStrings.home),
+    NavDestination(icon: Icons.home_outlined, label: AppStrings.home),
     NavDestination(icon: Icons.restaurant_rounded, label: AppStrings.nutrition),
-    NavDestination(icon: Icons.photo_camera_rounded, label: AppStrings.capture),
-    NavDestination(icon: Icons.trending_up_rounded, label: AppStrings.progress),
-    NavDestination(icon: Icons.smart_toy_rounded, label: AppStrings.coach),
+    NavDestination(
+        icon: Icons.center_focus_weak_outlined, label: AppStrings.capture),
+    NavDestination(icon: Icons.bar_chart_rounded, label: AppStrings.progress),
+    NavDestination(
+        icon: Icons.chat_bubble_outline_rounded, label: AppStrings.coach),
   ];
 
   static const _pages = <Widget>[
@@ -33,7 +42,7 @@ class _MainNavigationState extends State<MainNavigation> {
     NutritionScreen(),
     SizedBox.shrink(), // capture slot
     ProgressScreen(),
-    AiCoachScreen(),
+    SizedBox.shrink(), // coach slot
   ];
 
   int _index = 0;
@@ -42,10 +51,45 @@ class _MainNavigationState extends State<MainNavigation> {
 
   void _onSelect(int i) {
     if (i == _captureIndex) return;
+    if (i == _coachIndex) {
+      context.push('/coach');
+      return;
+    }
     setState(() {
       _index = i;
       _visited.add(i);
     });
+  }
+
+  /// The four ways in from the capture button's long-press fan. The meal is
+  /// the one the user's schedule says it is right now.
+  Future<void> _quickAction(CaptureAction action) async {
+    if (!await requireAccount(context, action: 'log a meal')) return;
+    if (!mounted) return;
+    final slots = ref.read(mealScheduleProvider);
+    final meal = MealScheduleService.currentKey(slots, DateTime.now());
+    // Search is free. The other three are Pro and show the paywall first.
+    final feature = switch (action) {
+      CaptureAction.search => null,
+      CaptureAction.describe => ProFeature.textLog,
+      CaptureAction.voice => ProFeature.voiceLog,
+      CaptureAction.scan => ProFeature.photoScan,
+    };
+    if (feature != null &&
+        !await requireEntitlement(context, ref, feature: feature)) {
+      return;
+    }
+    if (!mounted) return;
+    switch (action) {
+      case CaptureAction.search:
+        context.push('/log-food?search=1', extra: meal);
+      case CaptureAction.describe:
+        context.push('/log-food/ai', extra: meal);
+      case CaptureAction.voice:
+        context.push('/log-food/voice', extra: meal);
+      case CaptureAction.scan:
+        context.push('/scan', extra: meal);
+    }
   }
 
   void _handleBack(bool didPop) {
@@ -87,7 +131,9 @@ class _MainNavigationState extends State<MainNavigation> {
         resizeToAvoidBottomInset: false,
         body: Stack(
           children: List.generate(_pages.length, (i) {
-            if (i == _captureIndex || !_visited.contains(i)) {
+            if (i == _captureIndex ||
+                i == _coachIndex ||
+                !_visited.contains(i)) {
               return const SizedBox.shrink();
             }
             final active = _index == i;
@@ -107,8 +153,15 @@ class _MainNavigationState extends State<MainNavigation> {
           currentIndex: _index,
           captureIndex: _captureIndex,
           onSelect: _onSelect,
+          captureIcon: Icons.center_focus_weak_outlined,
+          onQuickAction: _quickAction,
           onCapture: () async {
             if (!await requireAccount(context, action: 'scan a meal')) return;
+            if (!context.mounted) return;
+            if (!await requireEntitlement(context, ref,
+                feature: ProFeature.photoScan)) {
+              return;
+            }
             if (context.mounted) context.push('/scan');
           },
         ),

@@ -38,6 +38,11 @@ class SleepTrackingReceiver : BroadcastReceiver() {
                 // down still leaves tracking armed for the next night.
                 SleepTrackingAlarmManager.rearmStart(ctx, sleep, wake)
 
+                // Delivered after the window has already closed — the phone
+                // held it back until morning. Opening a night now would only
+                // create an empty one for tomorrow, so just stay armed.
+                if (!SleepTracker.isTimeInWindow(sleep, wake)) return
+
                 SleepTracker.beginNight(ctx, sleep, wake, screenOn(ctx))
                 // Book every sample for tonight at once. Chained samples died
                 // with the first dropped alarm; independent ones survive

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_dimens.dart';
 import '../../core/theme/app_typography.dart';
@@ -29,7 +30,7 @@ class EmailConfirmationScreen extends StatefulWidget {
 }
 
 class _EmailConfirmationScreenState extends State<EmailConfirmationScreen> {
-  static const _cooldownSeconds = 45;
+  static const _cooldownSeconds = 30;
   static const _redirectTo = 'io.supabase.proteinix://login-callback/';
 
   bool _resending = false;
@@ -83,61 +84,134 @@ class _EmailConfirmationScreenState extends State<EmailConfirmationScreen> {
     }
   }
 
+  Future<void> _openMail() async {
+    // The mail-app picker; falls back silently if no mail app is installed.
+    try {
+      await launchUrl(Uri.parse('mailto:'),
+          mode: LaunchMode.externalApplication);
+    } catch (_) {}
+  }
+
   @override
   Widget build(BuildContext context) {
-    return AuthShell(
-      title: 'Check your\ninbox',
-      subtitle: 'One more step before you can sign in.',
-      onBack: () => context.go('/login'),
-      footer: AuthFooter(
-        question: 'Wrong email?',
-        action: 'Start over',
-        onTap: () => context.go('/signup'),
-      ),
-      children: [
-        const Center(
-          child: IconBubble(
-            icon: Icons.mark_email_read_outlined,
-            color: AppColors.secondary,
-            size: 64,
-            tinted: true,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) context.go('/login');
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(
+                AppSpacing.page, 12, AppSpacing.page, AppSpacing.md),
+            children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: RoundBackButton(onTap: () => context.go('/login')),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              Center(
+                child: Container(
+                  width: 96,
+                  height: 96,
+                  decoration: const BoxDecoration(
+                      color: AppColors.mint, shape: BoxShape.circle),
+                  child: const Icon(Icons.mail_outline_rounded,
+                      size: 40, color: AppColors.ink),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Text('Check your inbox',
+                  textAlign: TextAlign.center,
+                  style: AppText.headlineLg().copyWith(fontSize: 30)),
+              const SizedBox(height: 8),
+              Text.rich(
+                TextSpan(
+                  style: AppText.body(color: AppColors.mutedInk)
+                      .copyWith(fontSize: 15),
+                  children: [
+                    const TextSpan(text: 'We sent a confirmation link to '),
+                    TextSpan(
+                      text: widget.email,
+                      style: AppText.bodyBold(color: AppColors.ink)
+                          .copyWith(fontSize: 15),
+                    ),
+                    const TextSpan(text: ''),
+                  ],
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: AppColors.card,
+                  borderRadius: AppRadius.cardR,
+                  boxShadow: AppColors.cardShadow,
+                ),
+                child: const Column(
+                  children: [
+                    _Step(1, 'Open the email from Proteinix'),
+                    SizedBox(height: 12),
+                    _Step(2, 'Tap the confirmation link'),
+                    SizedBox(height: 12),
+                    _Step(3, "You'll land right back in the app"),
+                  ],
+                ),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: AppSpacing.sm),
+                AuthErrorBanner(message: _error!),
+              ] else if (_sentAgain) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Text('Confirmation email sent again.',
+                    textAlign: TextAlign.center,
+                    style: AppText.bodySm(color: AppColors.deepGreen)),
+              ],
+              const SizedBox(height: AppSpacing.md),
+              PillButton(label: 'Open mail app', onPressed: _openMail),
+              const SizedBox(height: 12),
+              PillButton(
+                label: _cooldown > 0
+                    ? 'Resend link in 0:${_cooldown.toString().padLeft(2, '0')}'
+                    : 'Resend link',
+                tone: PillTone.outline,
+                loading: _resending,
+                onPressed: (_resending || _cooldown > 0) ? null : _resend,
+              ),
+              Center(
+                child: TextLink('Use a different email',
+                    onTap: () => context.go('/signup')),
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: AppSpacing.md),
-        Text(
-          'We sent a confirmation link to',
-          textAlign: TextAlign.center,
-          style: AppText.body(color: AppColors.onSurfaceVariant),
-        ),
-        const SizedBox(height: 4),
-        Text(widget.email,
-            textAlign: TextAlign.center, style: AppText.bodyBold()),
-        const SizedBox(height: 6),
-        Text(
-          "Tap the link to activate your account — you'll land right back "
-          'in the app.',
-          textAlign: TextAlign.center,
-          style: AppText.bodySm(color: AppColors.onSurfaceVariant),
-        ),
-        if (_error != null) ...[
-          const SizedBox(height: AppSpacing.sm),
-          AuthErrorBanner(message: _error!),
-        ] else if (_sentAgain) ...[
-          const SizedBox(height: AppSpacing.sm),
-          Text('Confirmation email sent again.',
-              textAlign: TextAlign.center,
-              style: AppText.bodySm(color: AppColors.secondary)),
-        ],
-        const SizedBox(height: AppSpacing.md),
-        PillButton(
-          label: _cooldown > 0 ? 'Resend in ${_cooldown}s' : 'Resend email',
-          tone: PillTone.outline,
-          icon: Icons.refresh_rounded,
-          glow: false,
-          loading: _resending,
-          onPressed: (_resending || _cooldown > 0) ? null : _resend,
-        ),
-      ],
+      ),
     );
   }
+}
+
+class _Step extends StatelessWidget {
+  const _Step(this.n, this.text);
+
+  final int n;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          Container(
+            width: 28,
+            height: 28,
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(
+                color: AppColors.mintTint, shape: BoxShape.circle),
+            child:
+                Text('$n', style: AppText.bodyBold(color: AppColors.deepGreen)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(child: Text(text, style: AppText.body())),
+        ],
+      );
 }

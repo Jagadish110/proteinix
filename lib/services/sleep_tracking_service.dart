@@ -110,7 +110,8 @@ class SleepNight {
       status: SleepNightStatus.parse(raw['status'] as String?),
       lastSample: at('lastSample'),
       samples: (raw['samples'] as num?)?.toInt() ?? 0,
-      observed: Duration(milliseconds: (raw['observedMs'] as num?)?.toInt() ?? 0),
+      observed:
+          Duration(milliseconds: (raw['observedMs'] as num?)?.toInt() ?? 0),
       minimum: Duration(milliseconds: (raw['minimumMs'] as num?)?.toInt() ?? 0),
     );
   }

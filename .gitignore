@@ -66,3 +66,6 @@ key.properties
 # Gradle output for the Android project.
 /android/build/
 /android/.kotlin/
+
+# Database connection for the food importers
+tools/food_graph/.env.local

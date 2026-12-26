@@ -45,7 +45,6 @@ dependencies:
   pedometer: ^4.2.0
   app_links: ^6.3.4
   speech_to_text: ^7.0.0
-  purchases_flutter: ^10.7.0
   flutter_svg: ^2.0.10+1
   # ── Offline-first storage ────────────────────────────────────────────────
   hive: ^2.2.3
@@ -53,6 +52,7 @@ dependencies:
   connectivity_plus: ^6.0.0
   mobile_scanner: ^7.5.0
   http: ^1.6.0
+  razorpay_flutter: ^1.4.7
 
 dev_dependencies:
   flutter_test:

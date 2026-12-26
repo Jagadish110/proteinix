@@ -124,7 +124,8 @@ class OnboardingDraftService {
   /// is worse than asking again.
   static const _maxAge = Duration(days: 30);
 
-  static Future<void> save(OnboardingDraft draft, {required String? uid}) async {
+  static Future<void> save(OnboardingDraft draft,
+      {required String? uid}) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_keyDraft, jsonEncode(draft.toJson()));
@@ -149,8 +150,8 @@ class OnboardingDraftService {
         return null;
       }
 
-      final draft = OnboardingDraft.fromJson(
-          jsonDecode(raw) as Map<String, dynamic>);
+      final draft =
+          OnboardingDraft.fromJson(jsonDecode(raw) as Map<String, dynamic>);
 
       final at = draft.savedAt;
       if (at != null && DateTime.now().difference(at) > _maxAge) {

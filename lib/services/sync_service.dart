@@ -169,6 +169,28 @@ class SyncService {
   /// other; without this they'd each run a full four-table download.
   static const _pullFreshness = Duration(seconds: 20);
 
+  /// Forgets that a pull ever happened. Called on sign-out, when the local
+  /// cache is wiped: without this, signing back in as the same user inside the
+  /// freshness window skipped the pull, so the day's water, meals and steps
+  /// stayed gone until the next launch.
+  static void resetPullState() {
+    _lastPullAt = null;
+    _lastPullUid = null;
+  }
+
+  /// Pushes whatever is still queued before sign-out wipes the cache.
+  ///
+  /// [syncPendingData] returns at once when a drain is already running, which
+  /// meant a water tap made a moment earlier could miss the flush entirely.
+  /// Waiting for the running drain to finish first closes that gap.
+  static Future<void> flushBeforeSignOut() async {
+    final deadline = DateTime.now().add(timeout);
+    while (_isSyncing && DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    await syncPendingData().timeout(timeout);
+  }
+
   /// Refreshes the local cache from Supabase. Silent on failure — a stale cache
   /// is a working app, and this runs on every launch.
   ///

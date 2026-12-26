@@ -13,7 +13,7 @@ import 'services/guest_mode.dart';
 import 'services/local_db_service.dart';
 import 'services/supabase_service.dart';
 import 'services/notification_service.dart';
-import 'services/subscription_service.dart';
+import 'services/health_connect_service.dart';
 import 'app.dart';
 
 /// Ceiling on any single startup step.
@@ -49,12 +49,11 @@ Future<void> main() async {
     ]);
 
     // All three only need dotenv, not each other: Supabase restores its
-    // session from disk, RevenueCat reads an API key, Notification sets up
+    // session from disk, Notification sets up
     // local plugins and timezone data. Running them together means this
     // group costs whichever one is slowest, not their sum.
     await Future.wait([
       _step('Supabase init', SupabaseService.init),
-      _step('RevenueCat init', () => SubscriptionService.instance.configure()),
       _step('Notification init', NotificationService.init),
     ]);
 
@@ -82,6 +81,10 @@ Future<void> main() async {
     // Rebuilds the alarm set if a reboot, an app update, or an OEM task-killer
     // dropped it. Unawaited — ~20 platform round trips shouldn't delay launch.
     unawaited(NotificationService.restoreIfNeeded());
+
+    // Ask once for the phone's own step data (Health Connect). When it has
+    // steps they are used as they are, and no counting of our own is needed.
+    unawaited(Future<void>.delayed(const Duration(seconds: 3), _askHealthOnce));
 
     runApp(const ProviderScope(child: ProteinixApp()));
   }, (error, stack) {
@@ -115,6 +118,23 @@ Future<void> _askNotificationPermissionOnce() async {
   if (prefs.getBool(key) ?? false) return;
   await prefs.setBool(key, true);
   await NotificationService.requestNotificationPermission();
+}
+
+/// Offers Health Connect step access, once per install.
+///
+/// Nothing ever asked before, so the permission stayed denied and the phone's
+/// own step data was never read. Flagged before asking so a denial cannot turn
+/// into a prompt on every launch; the Profile row can ask again.
+Future<void> _askHealthOnce() async {
+  const key = 'health_permission_asked';
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool(key) ?? false) return;
+    final hc = HealthConnectService();
+    if (!await hc.available() || await hc.hasPermissions()) return;
+    await prefs.setBool(key, true);
+    await hc.requestPermissions();
+  } catch (_) {}
 }
 
 /// Runs one startup step, bounded and non-fatal.

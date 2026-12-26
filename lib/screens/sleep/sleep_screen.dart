@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_dimens.dart';
@@ -16,6 +17,7 @@ import '../../services/sleep_tracking_service.dart';
 import '../../services/supabase_service.dart';
 import '../../widgets/sleep_cycle_switch.dart';
 import '../../widgets/ui/ui.dart';
+import '../auth/auth_shell.dart';
 
 /// The full sleep record: last night in detail, the week behind it, and the
 /// schedule.
@@ -63,6 +65,35 @@ class _SleepScreenState extends ConsumerState<SleepScreen>
       _status = status;
       _night = night;
     });
+    await _saveNights(night);
+  }
+
+  /// Writes every night the tracker holds into the daily log.
+  ///
+  /// The night used to be saved only when the dashboard happened to be open
+  /// after waking; opening this screen is just as good a moment, and the write
+  /// is monotonic, so repeating it costs nothing. Without it a night could be
+  /// tracked, shown here live, and still missing from the week and Progress.
+  Future<void> _saveNights(SleepNight current) async {
+    final uid = SupabaseService.currentUserId;
+    if (uid == null) return;
+    try {
+      for (final n in [...await SleepTrackingService.history(), current]) {
+        if (!n.usable || n.date == null || !mounted) continue;
+        await MealService.setSleep(
+          ref,
+          uid,
+          AppDateUtils.toDateOnly(n.date!),
+          n.hours,
+          interruptions: n.wakeUps,
+          phonePickups: n.phonePickups,
+          sleepStart: n.sleepStart,
+          sleepEnd: n.sleepEnd,
+        );
+      }
+    } catch (_) {
+      // Not saving must never stop the screen from showing the night.
+    }
   }
 
   Future<void> _pickTime({required bool bedtime}) async {
@@ -178,76 +209,111 @@ class _SleepScreenState extends ConsumerState<SleepScreen>
     final log = ref.watch(dailyLogProvider(today));
     final profile = ref.watch(profileProvider).value;
     final result = _lastNight(log);
+    final goal = profile?.sleepGoalHrs ?? 8;
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: const TerraAppBar(title: 'Sleep'),
-      body: RefreshIndicator(
-        onRefresh: _load,
-        color: AppColors.primary,
-        backgroundColor: AppColors.surfaceContainer,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(AppSpacing.page, AppSpacing.xs,
-              AppSpacing.page, AppSpacing.navClearance),
-          children: [
-            _HeroCard(
-              result: result,
-              status: _status,
-              night: _night,
-              goalHrs: profile?.sleepGoalHrs ?? 8,
-            ),
-            const SizedBox(height: AppSpacing.gutter),
-            if (result != null) ...[
-              _StatsGrid(result: result),
-              const SizedBox(height: AppSpacing.gutter),
+      body: SafeArea(
+        child: RefreshIndicator(
+          onRefresh: _load,
+          color: AppColors.deepGreen,
+          backgroundColor: AppColors.card,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(
+                AppSpacing.page, 12, AppSpacing.page, AppSpacing.lg),
+            children: [
+              Row(
+                children: [
+                  // A morning-report tap lands here with `go`, leaving nothing
+                  // to pop; fall back to Home rather than a dead button.
+                  RoundBackButton(
+                      onTap: () => context.canPop()
+                          ? context.pop()
+                          : context.go('/home')),
+                  const SizedBox(width: 12),
+                  Text('Sleep', style: AppText.headlineLg()),
+                ],
+              ),
+              const SizedBox(height: 14),
+              _HeroCard(
+                result: result,
+                status: _status,
+                night: _night,
+              ),
+              if (result != null) ...[
+                const SizedBox(height: 14),
+                _NightCard(result: result),
+              ],
+              const SizedBox(height: 14),
+              _WeekCard(goalHrs: goal),
+              const SizedBox(height: 14),
+              _TipCard(result: result, status: _status),
+              const SizedBox(height: 14),
+              _ScheduleCard(
+                status: _status,
+                busy: _busy,
+                onPickBedtime: () => _pickTime(bedtime: true),
+                onPickWake: () => _pickTime(bedtime: false),
+                onToggle: _toggle,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              const _Disclaimer(),
             ],
-            _ScheduleCard(
-              status: _status,
-              busy: _busy,
-              onPickBedtime: () => _pickTime(bedtime: true),
-              onPickWake: () => _pickTime(bedtime: false),
-              onToggle: _toggle,
-            ),
-            const SizedBox(height: AppSpacing.gutter),
-            _WeeklyChart(goalHrs: profile?.sleepGoalHrs ?? 8),
-            const SizedBox(height: AppSpacing.sm),
-            const _Disclaimer(),
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
-// ── Card 1: last night ────────────────────────────────────────────────────
+/// "7h 12m" from fractional hours.
+String _hm(double hours) {
+  final mins = (hours * 60).round();
+  return '${mins ~/ 60}h ${(mins % 60).toString().padLeft(2, '0')}m'
+      .replaceAll(' 0', ' ');
+}
+
+String _dur(Duration d) {
+  final m = d.inMinutes;
+  return m >= 60 ? '${m ~/ 60}h ${m % 60}m' : '${m}m';
+}
+
+/// "11:20 pm"
+String? _clock(DateTime? at) {
+  if (at == null) return null;
+  final h = at.hour % 12 == 0 ? 12 : at.hour % 12;
+  return '$h:${at.minute.toString().padLeft(2, '0')} '
+      '${at.hour < 12 ? 'am' : 'pm'}';
+}
+
+// ── Last night ────────────────────────────────────────────────────────────
 class _HeroCard extends StatelessWidget {
   const _HeroCard({
     required this.result,
     required this.status,
     required this.night,
-    required this.goalHrs,
   });
 
   final SleepResult? result;
   final SleepTrackingStatus status;
   final SleepNight night;
-  final double goalHrs;
 
   @override
   Widget build(BuildContext context) {
     final r = result;
     if (r == null) {
-      return TerraCard(
+      return HeroCard(
+        color: AppColors.sleepHero,
+        padding: const EdgeInsets.all(22),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const SectionLabel('LAST NIGHT', color: AppColors.sleep),
+            Text('LAST NIGHT',
+                style: AppText.labelCaps(color: const Color(0xFFD4C9FF))),
             const SizedBox(height: AppSpacing.sm),
             Text(
               // A night that was watched and came back under the floor is not
-              // a night that went unwatched, and telling the user "nothing
-              // recorded yet" when 37 minutes had in fact been measured read
-              // as the tracker being broken. Name the figure and the bar.
+              // a night that went unwatched; name the figure and the bar.
               night.belowMinimum
                   ? 'Watched ${night.observedLabel} of sleep so far — a night '
                       'has to reach ${night.minimumLabel} before it counts, so '
@@ -257,219 +323,315 @@ class _HeroCard extends StatelessWidget {
                           'after ${SleepTrackingService.formatTime(status.wake, 'your wake time')}.'
                       : 'Sleep tracking is off. Switch it on below and your first '
                           'night will appear here tomorrow morning.',
-              style: AppText.body(color: AppColors.onSurfaceVariant),
+              style: AppText.body(color: Colors.white),
             ),
           ],
         ),
       );
     }
 
-    final vsGoal = r.sleepHours - goalHrs;
-    final scoreColor = _scoreColor(r.sleepScore);
+    final bed = _clock(r.sleepStart) ??
+        SleepTrackingService.formatTime(status.bedtime, '—').toLowerCase();
+    final woke = _clock(r.sleepEnd) ??
+        SleepTrackingService.formatTime(status.wake, '—').toLowerCase();
 
-    return TerraCard(
+    Widget pill(String text) => Container(
+          height: 28,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: AppColors.sleepTint,
+            borderRadius: AppRadius.pill,
+          ),
+          child: Text(text,
+              style: AppText.bodySm(color: AppColors.sleepHero)
+                  .copyWith(fontWeight: FontWeight.w700)),
+        );
+
+    return HeroCard(
+      color: AppColors.sleepHero,
+      padding: const EdgeInsets.all(22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const SectionLabel('LAST NIGHT', color: AppColors.sleep),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: scoreColor.withValues(alpha: 0.15),
-                  borderRadius: AppRadius.pill,
-                  border: Border.all(color: scoreColor.withValues(alpha: 0.5)),
-                ),
-                child: Text('${r.sleepScore}/100 · ${r.scoreLabel}',
-                    style: AppText.labelCaps(color: scoreColor, size: 10)),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.xs),
+          Text('LAST NIGHT',
+              style: AppText.labelCaps(color: const Color(0xFFD4C9FF))),
+          const SizedBox(height: 12),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(r.durationLabel, style: AppText.display()),
+            child: Text(r.durationLabel,
+                style: AppText.number(color: Colors.white, size: 52)),
           ),
-          const SizedBox(height: 2),
-          Text(
-            switch (vsGoal) {
-              // Half an hour either way is not a shortfall worth naming; a goal
-              // reported as missed by six minutes reads as nagging.
-              > -0.5 && < 0.5 =>
-                'On target (${goalHrs.toStringAsFixed(0)}h goal)',
-              < 0 => '${_short(-vsGoal)} under your '
-                  '${goalHrs.toStringAsFixed(0)}h goal',
-              _ => '${_short(vsGoal)} over your '
-                  '${goalHrs.toStringAsFixed(0)}h goal',
-            },
-            style: AppText.bodySm(color: AppColors.onSurfaceVariant),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          const Divider(color: AppColors.outline, height: 1),
-          const SizedBox(height: AppSpacing.sm),
-          Row(
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 16,
+            runSpacing: 4,
             children: [
-              Expanded(
-                child: _Moment(
-                  icon: Icons.bedtime_rounded,
-                  label: 'FELL ASLEEP',
-                  // Falls back to the scheduled time on nights recorded before
-                  // the observed timestamps existed.
-                  value: _clock(r.sleepStart) ??
-                      SleepTrackingService.formatTime(status.bedtime, '—'),
-                  exact: r.sleepStart != null,
-                  color: AppColors.sleep,
-                ),
-              ),
-              Expanded(
-                child: _Moment(
-                  icon: Icons.wb_sunny_rounded,
-                  label: 'WOKE UP',
-                  value: _clock(r.sleepEnd) ??
-                      SleepTrackingService.formatTime(status.wake, '—'),
-                  exact: r.sleepEnd != null,
-                  color: AppColors.primary,
-                ),
-              ),
+              Text('Bed $bed',
+                  style: AppText.bodySm(color: const Color(0xFFD4C9FF))),
+              Text('Woke $woke',
+                  style: AppText.bodySm(color: const Color(0xFFD4C9FF))),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              pill('Score ${r.sleepScore}'),
+              pill(r.scoreLabel),
             ],
           ),
           if (night.status == SleepNightStatus.partial && !night.isEmpty) ...[
-            const SizedBox(height: AppSpacing.xs),
-            Row(
-              children: [
-                const Icon(Icons.warning_amber_rounded,
-                    color: AppColors.tertiary, size: 16),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'Checks stopped early last night, so this is a minimum. '
-                    'Exempting Proteinix from battery optimisation helps.',
-                    style: AppText.bodySm(color: AppColors.onSurfaceVariant),
-                  ),
-                ),
-              ],
+            const SizedBox(height: 14),
+            Text(
+              'Checks stopped early last night, so this is a minimum. '
+              'Exempting Proteinix from battery optimisation helps.',
+              style: AppText.bodySm(color: AppColors.amberSoft),
             ),
           ],
         ],
       ),
     );
   }
-
-  static String _short(double hours) {
-    final mins = (hours * 60).round();
-    return mins >= 60 ? '${mins ~/ 60}h ${mins % 60}m' : '${mins}m';
-  }
-
-  static String? _clock(DateTime? at) {
-    if (at == null) return null;
-    final h = at.hour % 12 == 0 ? 12 : at.hour % 12;
-    return '${h.toString().padLeft(2, '0')}:'
-        '${at.minute.toString().padLeft(2, '0')} '
-        '${at.hour < 12 ? 'AM' : 'PM'}';
-  }
 }
 
-Color _scoreColor(int score) => switch (score) {
-      >= 70 => AppColors.secondary,
-      >= 55 => AppColors.primary,
-      _ => AppColors.error,
-    };
-
-class _Moment extends StatelessWidget {
-  const _Moment({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.exact,
-    required this.color,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-
-  /// Observed, rather than the scheduled time standing in for it. Marked so a
-  /// fallback is never mistaken for a measurement.
-  final bool exact;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Row(
-        children: [
-          Icon(icon, color: color, size: 18),
-          const SizedBox(width: 8),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(exact ? label : '$label (SET)',
-                  style: AppText.labelCaps(size: 9)),
-              const SizedBox(height: 1),
-              Text(value, style: AppText.bodyBold()),
-            ],
-          ),
-        ],
-      );
-}
-
-// ── Card 2: the numbers ───────────────────────────────────────────────────
-class _StatsGrid extends StatelessWidget {
-  const _StatsGrid({required this.result});
+/// What the phone can actually see of the night: time asleep against time
+/// awake in bed, plus the counts behind the score. (Sleep *stages* need a
+/// wearable; the phone measures screen activity, so that is what is shown.)
+class _NightCard extends StatelessWidget {
+  const _NightCard({required this.result});
 
   final SleepResult result;
 
   @override
   Widget build(BuildContext context) {
     final awake = result.timeAwake;
+    final asleepMin = (result.sleepHours * 60).round();
+    final awakeMin = awake?.inMinutes ?? 0;
 
-    return GridView.count(
-      crossAxisCount: 2,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: AppSpacing.gutter,
-      crossAxisSpacing: AppSpacing.gutter,
-      // Matched to what StatTile actually needs: icon, label and a 22pt value
-      // plus card padding come to ~116dp, and at this width 1.7 gave it 89 —
-      // so every tile clipped its own value off the bottom. Kept in step with
-      // the profile screen's grid, which uses the same tile.
-      childAspectRatio: 1.3,
-      children: [
-        StatTile(
-          label: 'Wake-ups',
-          value: '${result.interruptions}',
-          icon: Icons.nights_stay_rounded,
-          accent: AppColors.sleep,
-        ),
-        StatTile(
-          label: 'Awake in bed',
-          value: awake == null ? '—' : '${awake.inMinutes}',
-          unit: awake == null ? null : 'min',
-          icon: Icons.hourglass_bottom_rounded,
-          accent: AppColors.primary,
-        ),
-        StatTile(
-          label: 'Phone pickups',
-          value: '${result.phonePickups}',
-          icon: Icons.phone_android_rounded,
-          accent: AppColors.secondary,
-        ),
-        StatTile(
-          label: 'Sleep score',
-          value: '${result.sleepScore}',
-          unit: '/100',
-          icon: Icons.auto_awesome_rounded,
-          accent: _scoreColor(result.sleepScore),
-        ),
-      ],
+    Widget stat(String label, String value) => Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: AppText.bodySm(color: AppColors.mutedInk)),
+              const SizedBox(height: 2),
+              Text(value, style: AppText.headlineMd()),
+            ],
+          ),
+        );
+
+    return TerraCard(
+      padding: const EdgeInsets.all(20),
+      radius: AppRadius.hero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('THE NIGHT', style: AppText.labelCaps()),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 36,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  flex: asleepMin <= 0 ? 1 : asleepMin,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: AppColors.sleepHero,
+                      borderRadius: BorderRadius.horizontal(
+                        left: const Radius.circular(10),
+                        right: Radius.circular(awakeMin > 0 ? 4 : 10),
+                      ),
+                    ),
+                  ),
+                ),
+                if (awakeMin > 0) ...[
+                  const SizedBox(width: 4),
+                  Expanded(
+                    flex: awakeMin,
+                    child: Container(
+                      decoration: const BoxDecoration(
+                        color: AppColors.amber,
+                        borderRadius: BorderRadius.horizontal(
+                            left: Radius.circular(4),
+                            right: Radius.circular(10)),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Asleep ${_hm(result.sleepHours)}',
+                  style: AppText.bodySm(color: AppColors.mutedInk)),
+              if (awake != null)
+                Text('Awake ${_dur(awake)}',
+                    style: AppText.bodySm(color: AppColors.mutedInk)),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              stat('Wake-ups', '${result.interruptions}'),
+              stat('Phone pickups', '${result.phonePickups}'),
+              stat('Score', '${result.sleepScore}'),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
 
-// ── Card 3: the schedule ──────────────────────────────────────────────────
+// ── The week ──────────────────────────────────────────────────────────────
+/// Seven nights of sleep. Drawn from Hive directly: seven point reads of local
+/// data, and a chart that only changes once a night.
+class _WeekCard extends ConsumerWidget {
+  const _WeekCard({required this.goalHrs});
+
+  final double goalHrs;
+
+  static const _labels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+  static const _lavender = Color(0xFFB7A3F5);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Re-read whenever anything writes, so a night recorded while this screen
+    // is open lands on the chart.
+    ref.watch(dataRevisionProvider);
+
+    final uid = SupabaseService.currentUserId;
+    final today = AppDateUtils.toDateOnly(DateTime.now());
+    final days = List.generate(7, (i) => today.subtract(Duration(days: 6 - i)));
+    final hours = [
+      for (final d in days)
+        uid == null
+            ? 0.0
+            : (LocalDBService.getDailyLog(uid, d)?.sleepHrs ?? 0.0)
+    ];
+
+    final measured = hours.where((h) => h > 0).toList();
+    final average = measured.isEmpty
+        ? 0.0
+        : measured.reduce((a, b) => a + b) / measured.length;
+    // Always at least the goal, so a run of short nights doesn't rescale into
+    // looking like good ones.
+    final peak = [goalHrs, ...hours].reduce((a, b) => a > b ? a : b);
+
+    Color colour(double h, bool isToday) {
+      if (h <= 0) return AppColors.track;
+      if (isToday) return AppColors.sleepHero;
+      if (h >= 7) return AppColors.sleepViolet;
+      if (h >= 6) return _lavender;
+      return AppColors.amber;
+    }
+
+    return TerraCard(
+      padding: const EdgeInsets.all(20),
+      radius: AppRadius.hero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('THIS WEEK', style: AppText.labelCaps()),
+          const SizedBox(height: 14),
+          SizedBox(
+            height: 110,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                for (var i = 0; i < 7; i++)
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: Container(
+                        width: 28,
+                        // A night with no data is a gap in the record, not
+                        // zero hours: it draws as a short empty track.
+                        height: hours[i] > 0
+                            ? (110 * (hours[i] / peak)).clamp(8.0, 110.0)
+                            : 8,
+                        decoration: BoxDecoration(
+                          color: colour(hours[i], i == 6),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              for (var i = 0; i < 7; i++)
+                Expanded(
+                  child: Center(
+                    child: Text(
+                      _labels[days[i].weekday - 1],
+                      style: AppText.bodySm(
+                              color:
+                                  i == 6 ? AppColors.ink : AppColors.mutedInk)
+                          .copyWith(
+                              fontWeight:
+                                  i == 6 ? FontWeight.w700 : FontWeight.w400),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            measured.isEmpty
+                ? 'No nights recorded yet. Your goal is ${goalHrs.toStringAsFixed(0)} h.'
+                : 'Average ${_hm(average)}. Your goal is ${goalHrs.toStringAsFixed(0)} h.',
+            style: AppText.bodySm(color: AppColors.mutedInk),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One line that follows from the numbers, never from a guess.
+class _TipCard extends StatelessWidget {
+  const _TipCard({required this.result, required this.status});
+
+  final SleepResult? result;
+  final SleepTrackingStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = result;
+    final text = r == null
+        ? 'Switch tracking on below and your first night will show up here.'
+        : r.sleepHours < 7
+            ? 'Short nights make you hungrier. Add 25 g protein at breakfast '
+                'on days you sleep under 7 h.'
+            : 'A steady bedtime helps more than a long lie-in. Keep tonight '
+                'close to ${SleepTrackingService.formatTime(status.bedtime, 'your bedtime').toLowerCase()}.';
+    return TerraCard(
+      child: Row(
+        children: [
+          const IconTile(Icons.chat_bubble_outline_rounded,
+              tone: TileTone.violet),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Text(text,
+                style: AppText.body().copyWith(fontSize: 14, height: 1.45)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ── The schedule: bedtime, wake time and the tracking switch ─────────────
 class _ScheduleCard extends StatelessWidget {
   const _ScheduleCard({
     required this.status,
@@ -488,30 +650,37 @@ class _ScheduleCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return TerraCard(
+      padding: const EdgeInsets.all(20),
+      radius: AppRadius.hero,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SectionLabel('SCHEDULE',
-              color: AppColors.primary,
-              trailing:
-                  Text(status.phase.label, style: AppText.labelCaps(size: 9))),
-          const SizedBox(height: AppSpacing.sm),
+          Row(
+            children: [
+              Expanded(child: Text('SCHEDULE', style: AppText.labelCaps())),
+              Text(status.phase.label.toUpperCase(),
+                  style: AppText.labelCaps(color: AppColors.sleepViolet)),
+            ],
+          ),
+          const SizedBox(height: 8),
           _row(
-            icon: Icons.bedtime_rounded,
+            icon: Icons.bedtime_outlined,
+            tone: TileTone.violet,
             label: 'Bedtime',
             value: SleepTrackingService.formatTime(status.bedtime, '10:30 PM'),
             onTap: onPickBedtime,
           ),
-          const Divider(color: AppColors.outline, height: 20),
+          const Divider(color: AppColors.line, height: 8),
           _row(
-            icon: Icons.wb_sunny_rounded,
+            icon: Icons.wb_sunny_outlined,
+            tone: TileTone.amber,
             label: 'Wake time',
             value: SleepTrackingService.formatTime(status.wake, '06:30 AM'),
             onTap: onPickWake,
           ),
-          const Divider(color: AppColors.outline, height: 20),
-          // The same control the dashboard card carries, so the two can never
-          // read as different switches for different things.
+          const SizedBox(height: 12),
+          // The same control the dashboard used to carry, so tracking is one
+          // switch with one meaning.
           SleepCycleSwitch(
             status: status,
             busy: busy,
@@ -521,7 +690,7 @@ class _ScheduleCard extends StatelessWidget {
           Text(
             'Nothing runs outside these hours — the night opens at your '
             'bedtime and closes itself at your wake time.',
-            style: AppText.bodySm(color: AppColors.onSurfaceVariant),
+            style: AppText.bodySm(color: AppColors.mutedInk),
           ),
         ],
       ),
@@ -530,6 +699,7 @@ class _ScheduleCard extends StatelessWidget {
 
   Widget _row({
     required IconData icon,
+    required TileTone tone,
     required String label,
     required String value,
     required VoidCallback onTap,
@@ -537,204 +707,27 @@ class _ScheduleCard extends StatelessWidget {
       GestureDetector(
         onTap: onTap,
         behavior: HitTestBehavior.opaque,
-        child: Row(
-          children: [
-            Icon(icon, color: AppColors.tertiary, size: 20),
-            const SizedBox(width: 12),
-            Expanded(child: Text(label, style: AppText.body())),
-            Text(value, style: AppText.bodyBold()),
-            const SizedBox(width: 4),
-            const Icon(Icons.edit_outlined,
-                color: AppColors.onSurfaceVariant, size: 14),
-          ],
-        ),
-      );
-}
-
-// ── Card 4: the week ──────────────────────────────────────────────────────
-/// Seven days of sleep, colour-coded against what the hours mean.
-///
-/// Drawn from Hive directly rather than through a provider: this is seven
-/// point reads of local data, and a provider per day would be seven rebuild
-/// subscriptions for a chart that only changes once a night.
-class _WeeklyChart extends ConsumerWidget {
-  const _WeeklyChart({required this.goalHrs});
-
-  final double goalHrs;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    // Re-read whenever anything writes, so a night recorded while this screen
-    // is open lands on the chart.
-    ref.watch(dataRevisionProvider);
-
-    final uid = SupabaseService.currentUserId;
-    final today = AppDateUtils.toDateOnly(DateTime.now());
-    final days = List.generate(7, (i) => today.subtract(Duration(days: 6 - i)));
-
-    final hours = days.map((d) {
-      if (uid == null) return 0.0;
-      return LocalDBService.getDailyLog(uid, d)?.sleepHrs ?? 0.0;
-    }).toList();
-
-    final measured = hours.where((h) => h > 0).toList();
-    final average = measured.isEmpty
-        ? 0.0
-        : measured.reduce((a, b) => a + b) / measured.length;
-
-    // Always at least the goal, so the goal line never sits on the ceiling and
-    // a run of short nights doesn't rescale into looking like good ones.
-    final peak = [
-      goalHrs,
-      ...hours,
-    ].reduce((a, b) => a > b ? a : b);
-
-    return TerraCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SectionLabel('LAST 7 NIGHTS',
-              color: AppColors.secondary,
-              trailing: Text(
-                measured.isEmpty
-                    ? 'NO DATA'
-                    : 'AVG ${average.toStringAsFixed(1)}H',
-                style: AppText.labelCaps(size: 9),
-              )),
-          const SizedBox(height: AppSpacing.md),
-          SizedBox(
-            height: 132,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                for (var i = 0; i < days.length; i++)
-                  Expanded(
-                    child: _Bar(
-                      hours: hours[i],
-                      peak: peak,
-                      day: days[i],
-                      isToday: i == days.length - 1,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          const Wrap(
-            spacing: 14,
-            runSpacing: 6,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 60),
+          child: Row(
             children: [
-              _Key(color: AppColors.secondary, label: '7–9h'),
-              _Key(color: AppColors.primary, label: '6–7h'),
-              _Key(color: AppColors.error, label: 'Under 6h'),
+              IconTile(icon, tone: tone, size: 40),
+              const SizedBox(width: 12),
+              Expanded(child: Text(label, style: AppText.bodyBold())),
+              Text(value, style: AppText.bodyBold()),
+              const SizedBox(width: 6),
+              const Icon(Icons.edit_outlined,
+                  color: AppColors.mutedInk, size: 16),
             ],
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Bar extends StatelessWidget {
-  const _Bar({
-    required this.hours,
-    required this.peak,
-    required this.day,
-    required this.isToday,
-  });
-
-  final double hours;
-  final double peak;
-  final DateTime day;
-  final bool isToday;
-
-  static const _labels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-
-  @override
-  Widget build(BuildContext context) {
-    // A night with no data is a gap in the record, not zero hours of sleep —
-    // so it draws as an empty track rather than a bar of zero height, which
-    // would read identically to "you did not sleep".
-    final measured = hours > 0;
-    final colour = switch (hours) {
-      >= 7 => AppColors.secondary,
-      >= 6 => AppColors.primary,
-      > 0 => AppColors.error,
-      _ => AppColors.outline,
-    };
-
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.end,
-      children: [
-        Text(measured ? hours.toStringAsFixed(1) : '–',
-            style: AppText.labelCaps(
-                size: 9,
-                color: measured ? colour : AppColors.onSurfaceVariant)),
-        const SizedBox(height: 4),
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final fraction = peak <= 0 ? 0.0 : (hours / peak).clamp(0.0, 1.0);
-              return Align(
-                alignment: Alignment.bottomCenter,
-                child: Container(
-                  width: 14,
-                  // Floored so a very short night is still a visible mark.
-                  height: measured
-                      ? (box.maxHeight * fraction).clamp(6.0, box.maxHeight)
-                      : box.maxHeight,
-                  decoration: BoxDecoration(
-                    color: measured
-                        ? colour
-                        : AppColors.outline.withValues(alpha: 0.35),
-                    borderRadius: BorderRadius.circular(7),
-                  ),
-                ),
-              );
-            },
-          ),
         ),
-        const SizedBox(height: 6),
-        Text(
-          _labels[day.weekday - 1],
-          style: AppText.labelCaps(
-            size: 9,
-            color: isToday ? AppColors.primary : AppColors.onSurfaceVariant,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _Key extends StatelessWidget {
-  const _Key({required this.color, required this.label});
-
-  final Color color;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(
-                color: color, borderRadius: BorderRadius.circular(2)),
-          ),
-          const SizedBox(width: 5),
-          Text(label, style: AppText.labelCaps(size: 9)),
-        ],
       );
 }
 
-/// What the numbers can and cannot see.
-///
-/// Not fine print. The sampler reads the screen every 15 minutes, so a phone
-/// picked up and put down in between leaves no trace — and a wake-up count of
-/// zero on a night the user remembers waking would otherwise look like a bug
-/// rather than the documented limit of the method.
+/// What the numbers can and cannot see. Always visible: the sampler reads the
+/// screen every 15 minutes, so a brief pickup leaves no trace and a wake-up
+/// count of zero on a night the user remembers waking would otherwise look like
+/// a bug.
 class _Disclaimer extends StatelessWidget {
   const _Disclaimer();
 
@@ -743,13 +736,12 @@ class _Disclaimer extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Icon(Icons.info_outline_rounded,
-              color: AppColors.onSurfaceVariant, size: 15),
+              color: AppColors.mutedInk, size: 15),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              'Sleep is estimated from phone screen activity every 15 minutes. '
-              'Quick checks under 15 minutes may not be detected.',
-              style: AppText.bodySm(color: AppColors.onSurfaceVariant),
+              'Measured every 15 minutes, so brief pickups can be missed.',
+              style: AppText.bodySm(color: AppColors.mutedInk),
             ),
           ),
         ],

@@ -43,8 +43,8 @@ class BarcodeProduct {
       (brand == null || brand!.isEmpty) ? name : '$name · $brand';
 
   /// Macros for [quantity] grams / millilitres of this product.
-  ({int kcal, double protein, double carbs, double fat, double fiber}) forQuantity(
-      double quantity) {
+  ({int kcal, double protein, double carbs, double fat, double fiber})
+      forQuantity(double quantity) {
     final m = quantity / 100;
     return (
       kcal: (kcalPer100 * m).round(),
@@ -100,8 +100,8 @@ class BarcodeProduct {
             ? double.tryParse(servingRaw)
             : null;
 
-    final servingText = (text('serving_size') ?? text('quantity') ?? '')
-        .toLowerCase();
+    final servingText =
+        (text('serving_size') ?? text('quantity') ?? '').toLowerCase();
     final isLiquid = RegExp(r'\d\s*(ml|cl|l)\b').hasMatch(servingText);
 
     double clean(double? v) => (v == null || v < 0) ? 0 : v;

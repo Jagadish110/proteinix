@@ -4,5 +4,5 @@
          black plate — its P stem is white and would vanish on light —
          and matching the app's own background is what makes the
          handover from splash to first frame invisible. -->
-    <color name="splash_background">#000000</color>
+    <color name="splash_background">#0B5D3F</color>
 </resources>

@@ -53,7 +53,8 @@ void main() {
     expect(const OnboardingDraft(step: 0).isEmpty, isTrue);
     expect(const OnboardingDraft(step: 0, name: '  ').isEmpty, isTrue);
     expect(const OnboardingDraft(step: 1).isEmpty, isFalse);
-    expect(const OnboardingDraft(step: 0, goal: 'Lose Weight').isEmpty, isFalse);
+    expect(
+        const OnboardingDraft(step: 0, goal: 'Lose Weight').isEmpty, isFalse);
   });
 
   test('an empty draft is not handed back', () async {

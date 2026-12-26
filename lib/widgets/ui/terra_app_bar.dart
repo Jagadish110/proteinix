@@ -49,9 +49,6 @@ class TerraAppBar extends StatelessWidget implements PreferredSizeWidget {
           child: Container(
             decoration: const BoxDecoration(
               color: AppColors.background,
-              border: Border(
-                bottom: BorderSide(color: AppColors.outline, width: _hairline),
-              ),
             ),
             child: SafeArea(
               bottom: false,
@@ -147,16 +144,17 @@ class _CircleAction extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Material(
-        color: background ?? AppColors.surfaceContainer,
+        color: background ?? AppColors.card,
+        elevation: 0,
         shape: const CircleBorder(
-          side: BorderSide(color: AppColors.outline),
+          side: BorderSide(color: AppColors.line),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
           child: SizedBox(
-            width: 40,
-            height: 40,
+            width: 44,
+            height: 44,
             child: Stack(
               alignment: Alignment.center,
               children: [
@@ -191,7 +189,7 @@ class ProfileBadge extends StatefulWidget {
     this.avatarUrl,
     this.size = 48,
     this.onTap,
-    this.ringColor = AppColors.primaryContainer,
+    this.ringColor = AppColors.deepGreen,
   });
 
   final String? name;

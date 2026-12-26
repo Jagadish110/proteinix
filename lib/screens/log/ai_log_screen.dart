@@ -112,8 +112,7 @@ class _AiLogScreenState extends ConsumerState<AiLogScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       resizeToAvoidBottomInset: true,
-      appBar: const TerraAppBar(
-          title: 'Log with AI', titleColor: AppColors.primary),
+      appBar: const TerraAppBar(title: 'Describe your meal'),
       body: DismissKeyboard(
         child: ListView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -127,14 +126,14 @@ class _AiLogScreenState extends ConsumerState<AiLogScreen> {
             Center(
               child: Column(
                 children: [
-                  Text('Describe your meal naturally.',
+                  Text('Describe your meal in your own words.',
                       textAlign: TextAlign.center,
-                      style: AppText.body(color: AppColors.onSurfaceVariant)
+                      style: AppText.body(color: AppColors.mutedInk)
                           .copyWith(fontSize: 16)),
                   const SizedBox(height: 6),
-                  Text('"I had a Greek salad and some hummus…"',
+                  Text('"2 rotis, dal and curd"',
                       textAlign: TextAlign.center,
-                      style: AppText.bodySm(color: AppColors.secondary)
+                      style: AppText.bodySm(color: AppColors.deepGreen)
                           .copyWith(fontStyle: FontStyle.italic)),
                 ],
               ),
@@ -163,7 +162,7 @@ class _AiLogScreenState extends ConsumerState<AiLogScreen> {
             ),
             const SizedBox(height: AppSpacing.md),
             PillButton(
-              label: _analyzing ? 'Analyzing…' : 'Analyze meal',
+              label: _analyzing ? 'Analyzing…' : 'Analyse',
               icon: Icons.auto_awesome_rounded,
               loading: _analyzing,
               onPressed: canAnalyze ? _analyze : null,
@@ -174,7 +173,7 @@ class _AiLogScreenState extends ConsumerState<AiLogScreen> {
                 icon: Icons.no_food_rounded,
                 title: 'Nothing detected',
                 message: _error,
-                accent: AppColors.error,
+                accent: AppColors.rose,
               ),
             if (_result != null) _detected(_result!),
           ],
@@ -205,7 +204,7 @@ class _AiLogScreenState extends ConsumerState<AiLogScreen> {
           trailing: TerraBadge(
             label: 'AI active',
             icon: Icons.auto_awesome_rounded,
-            color: AppColors.primary,
+            color: AppColors.deepGreen,
           ),
         ),
         const SizedBox(height: AppSpacing.sm),
@@ -216,9 +215,8 @@ class _AiLogScreenState extends ConsumerState<AiLogScreen> {
               title: item.name,
               subtitle:
                   'Approx. ${item.calories} kcal · ${item.quantity.round()}${item.unit}',
-              leading: FoodIcon(foodName: item.name, size: 48),
               trailing: const Icon(Icons.check_circle_rounded,
-                  color: AppColors.secondary, size: 22),
+                  color: AppColors.deepGreen, size: 22),
             ),
           ),
         ),
@@ -231,7 +229,7 @@ class _AiLogScreenState extends ConsumerState<AiLogScreen> {
             children: [
               Text('Estimated total', style: AppText.bodyBold()),
               Text('${r.totalCalories} kcal',
-                  style: AppText.data(color: AppColors.primary)),
+                  style: AppText.data(color: AppColors.ink)),
             ],
           ),
         ),

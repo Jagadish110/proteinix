@@ -61,8 +61,7 @@ void main() {
 
   // The chip needs room too. Sizing the icons to the full width and then
   // adding the chip is what would push the row over its budget.
-  testWidgets('the +n chip is counted in the width it fits to',
-      (tester) async {
+  testWidgets('the +n chip is counted in the width it fits to', (tester) async {
     await pump(tester, 90, foods(6));
     expect(tester.takeException(), isNull);
     expect(find.textContaining('+'), findsOneWidget);

@@ -1,5 +1,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
+import '../core/constants/api_keys.dart';
 import '../core/utils/date_utils.dart';
+import 'subscription_service.dart';
 import 'supabase_service.dart';
 
 /// A count that belongs to one calendar day and reads as zero on any other.
@@ -26,30 +28,39 @@ class DailyCounter {
   static String encode(String today, int count) => '$today:$count';
 }
 
-/// The two daily allowances the app meters for itself:
+/// What each plan allows.
 ///
-///  - photo scans on the Free plan ([freeScansPerDay] a day)
-///  - AI Coach messages for everyone ([coachMessagesPerDay] a day)
+/// Free: search, barcode scanning, the dashboard and [freeQuickPicks] saved
+/// dishes. Every AI feature (Coach, photo, text and voice logging) is Pro.
+/// Pro: everything, with the Coach at [proCoachMessagesPerDay] a day.
 ///
-/// Counted on the device, per account, by local calendar day. Search, barcode
-/// and the dashboard are never counted — they are unlimited on every plan.
-///
-/// This is the limit the user *sees*. It is not tamper-proof: clearing app
-/// data resets it. The server-side quota in the `gemini-proxy` function is
-/// the hard ceiling behind it.
+/// The Coach count is kept on the device, per account, by local calendar day.
+/// It is the limit the user *sees*; it is not tamper-proof, since clearing app
+/// data resets it. The hard ceiling is the `gemini-proxy` function, which
+/// reads the plan from the database and applies the same Free / Pro limits
+/// itself.
 class PlanLimits {
   const PlanLimits._();
 
-  static const freeScansPerDay = 3;
-  static const coachMessagesPerDay = 30;
+  static const freeCoachMessagesPerDay = 0;
+  static const proCoachMessagesPerDay = 30;
+  static const freeQuickPicks = 3;
 
-  static const _scanKey = 'plan_scans';
   static const _coachKey = 'plan_coach_messages';
 
   static String _key(String base) =>
       '${base}_${SupabaseService.currentUserId ?? 'guest'}';
 
   static String _today() => AppDateUtils.iso(DateTime.now());
+
+  /// Pro, or the Free / Pro split is switched off (testing).
+  static Future<bool> hasProAccess() async {
+    if (!ApiKeys.enforcePremium) return true;
+    return SubscriptionService.instance.isEntitled();
+  }
+
+  static Future<int> coachLimit() async =>
+      await hasProAccess() ? proCoachMessagesPerDay : freeCoachMessagesPerDay;
 
   static Future<int> _used(String base) async {
     try {
@@ -70,19 +81,10 @@ class PlanLimits {
     } catch (_) {}
   }
 
-  /// Free photo scans still available today. Never negative.
-  static Future<int> freeScansLeft() async {
-    final left = freeScansPerDay - await _used(_scanKey);
-    return left < 0 ? 0 : left;
-  }
-
-  /// Call once per photo scan that actually produced a result. A scan that
-  /// failed, or found no food, does not cost the user one of their three.
-  static Future<void> recordScan() => _increment(_scanKey);
-
-  /// Coach messages still available today. Never negative.
+  /// Coach messages still available today on this account's plan. Never
+  /// negative.
   static Future<int> coachMessagesLeft() async {
-    final left = coachMessagesPerDay - await _used(_coachKey);
+    final left = await coachLimit() - await _used(_coachKey);
     return left < 0 ? 0 : left;
   }
 

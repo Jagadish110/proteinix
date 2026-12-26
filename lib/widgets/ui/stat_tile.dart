@@ -117,8 +117,7 @@ class TerraListRow extends StatelessWidget {
     this.trailing,
     this.onTap,
     this.dimmed = false,
-  }) : assert(icon != null || leading != null,
-            'TerraListRow needs either an icon or a leading widget');
+  });
 
   final String title;
   final String? subtitle;
@@ -130,7 +129,8 @@ class TerraListRow extends StatelessWidget {
   final Color iconColor;
   final Color? iconBackground;
 
-  /// Replaces the built-in icon bubble — used to drop a [FoodIcon] in.
+  /// Replaces the built-in icon bubble. With neither this nor [icon] the row is
+  /// text only.
   final Widget? leading;
   final Widget? trailing;
   final VoidCallback? onTap;
@@ -145,19 +145,20 @@ class TerraListRow extends StatelessWidget {
       elevated: false,
       child: Row(
         children: [
-          leading ??
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: iconBackground ?? AppColors.surfaceContainerHigh,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                      color: AppColors.outline.withValues(alpha: 0.3)),
+          if (leading != null || icon != null)
+            leading ??
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: iconBackground ?? AppColors.surfaceContainerHigh,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                        color: AppColors.outline.withValues(alpha: 0.3)),
+                  ),
+                  child: Icon(icon, color: iconColor, size: 22),
                 ),
-                child: Icon(icon, color: iconColor, size: 22),
-              ),
-          const SizedBox(width: 14),
+          if (leading != null || icon != null) const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

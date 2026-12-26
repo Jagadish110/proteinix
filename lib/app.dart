@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:app_links/app_links.dart';
@@ -24,6 +25,7 @@ import 'screens/profile/notification_settings_screen.dart';
 import 'screens/profile/profile_screen.dart';
 import 'screens/profile/support_screen.dart';
 import 'screens/scan/food_scanner_screen.dart';
+import 'screens/ai_coach/ai_coach_screen.dart';
 import 'screens/sleep/sleep_screen.dart';
 import 'services/meal_schedule_service.dart';
 import 'screens/subscription/paywall_screen.dart';
@@ -113,8 +115,10 @@ class _ProteinixAppState extends ConsumerState<ProteinixApp> {
             builder: (_, __) => const DailyMissionScreen()),
         GoRoute(
           path: '/log-food',
-          builder: (_, state) =>
-              LogFoodScreen(initialMealType: state.extra as String?),
+          builder: (_, state) => LogFoodScreen(
+            initialMealType: state.extra as String?,
+            autofocusSearch: state.uri.queryParameters['search'] == '1',
+          ),
           routes: [
             GoRoute(
               path: 'ai',
@@ -155,6 +159,7 @@ class _ProteinixAppState extends ConsumerState<ProteinixApp> {
             builder: (_, __) => const DiagnosticsScreen()),
         GoRoute(path: '/support', builder: (_, __) => const SupportScreen()),
         GoRoute(path: '/sleep', builder: (_, __) => const SleepScreen()),
+        GoRoute(path: '/coach', builder: (_, __) => const AiCoachScreen()),
       ],
     );
 
@@ -272,8 +277,8 @@ class _ProteinixAppState extends ConsumerState<ProteinixApp> {
 
   @override
   Widget build(BuildContext context) {
-    // Keep RevenueCat's user identity in sync with Supabase auth so the
-    // "premium" entitlement follows the account, not the device.
+    // Keep the billing cache in step with the signed-in account so the
+    // Pro status follows the account, not the device.
     ref.listen(authStateProvider, (previous, next) {
       final session = next.value?.session;
       if (session != null) {
@@ -302,6 +307,14 @@ class _ProteinixAppState extends ConsumerState<ProteinixApp> {
       theme: AppTheme.light,
       themeMode: ThemeMode.light,
       routerConfig: _router,
+      // Dark status-bar icons on the pale ground, everywhere. Screens that are
+      // dark (Splash, Camera, Barcode) declare their own region, which wins
+      // inside its subtree; without this default the last one declared sticks
+      // after leaving it, leaving the clock white on white.
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: AppTheme.overlayStyle,
+        child: child ?? const SizedBox.shrink(),
+      ),
     );
   }
 }

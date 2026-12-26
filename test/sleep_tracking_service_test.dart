@@ -107,8 +107,8 @@ void main() {
         'getTrackingState': {'armed': false, 'running': false},
       });
 
-      expect((await SleepTrackingService.status()).phase,
-          SleepTrackingPhase.off);
+      expect(
+          (await SleepTrackingService.status()).phase, SleepTrackingPhase.off);
     });
 
     // The card always needs times to show and edit, so these can never be null.
@@ -241,9 +241,10 @@ void main() {
       final night = await SleepTrackingService.lastNight();
       expect(night.interruptions, 1);
       expect(night.phonePickups, 3);
-      expect(night.sleepStart,
-          DateTime.fromMillisecondsSinceEpoch(1786000000000));
-      expect(night.sleepEnd, DateTime.fromMillisecondsSinceEpoch(1786021600000));
+      expect(
+          night.sleepStart, DateTime.fromMillisecondsSinceEpoch(1786000000000));
+      expect(
+          night.sleepEnd, DateTime.fromMillisecondsSinceEpoch(1786021600000));
     });
 
     // Nights recorded before the span was tracked send 0, which is a missing

@@ -46,17 +46,25 @@ class AppText {
 
   /// Oversized hero numbers (calories, consistency score).
   static TextStyle display({Color? color}) => _display(
-      size: 48,
+      size: 40,
       weight: FontWeight.w700,
-      height: 52,
-      letterSpacing: -1,
+      height: 42,
+      letterSpacing: -1.2,
+      color: color);
+
+  /// Protein and calorie hero numbers (34 / 34).
+  static TextStyle number({Color? color, double size = 34}) => _display(
+      size: size,
+      weight: FontWeight.w700,
+      height: size,
+      letterSpacing: -0.8,
       color: color);
 
   /// Page titles — heavy and grounded.
   static TextStyle headlineLg({Color? color}) => _display(
       size: 26,
       weight: FontWeight.w700,
-      height: 32,
+      height: 30,
       letterSpacing: -0.5,
       color: color);
 
@@ -76,14 +84,14 @@ class AppText {
       _base(size: 14, weight: FontWeight.w600, height: 20, color: color);
 
   static TextStyle bodySm({Color? color}) =>
-      _base(size: 12, weight: FontWeight.w400, height: 16, color: color);
+      _base(size: 13, weight: FontWeight.w400, height: 18, color: color);
 
   /// Uppercase tracked micro-labels ("DAILY ENERGY", "LEFT", "EATEN").
-  static TextStyle labelCaps({Color? color, double size = 10}) => _base(
+  static TextStyle labelCaps({Color? color, double size = 11}) => _base(
         size: size,
         weight: FontWeight.w700,
-        height: size * 1.2,
-        letterSpacing: size * 0.05,
+        height: size * 14 / 11,
+        letterSpacing: size * 0.7 / 11,
         color: color ?? AppColors.onSurfaceVariant,
       );
 

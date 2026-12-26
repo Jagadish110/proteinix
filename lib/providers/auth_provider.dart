@@ -143,7 +143,7 @@ class ProfileNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
     // out" into a spinner that never resolves; whatever doesn't make it in
     // time is not lost, only deferred — see LocalDBService.clearAll for why.
     try {
-      await SyncService.syncPendingData().timeout(SyncService.timeout);
+      await SyncService.flushBeforeSignOut();
     } catch (e, s) {
       await CrashLog.record('Outbox flush before sign-out failed: $e', s);
     }
@@ -152,6 +152,7 @@ class ProfileNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
     // it behind would show one user's meals to whoever signs in next. The
     // outbox itself is untouched by this — see the comment on clearAll.
     await LocalDBService.clearAll();
+    SyncService.resetPullState();
     // Also drop the Google session, or the native picker silently reuses the
     // last account and a second user can never sign in on a shared phone.
     await GoogleAuthService.signOut();
@@ -179,6 +180,7 @@ class ProfileNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
     // The account is already gone server-side at this point; everything
     // below is local cleanup, unlike signOut there is nothing left to flush.
     await LocalDBService.clearAll();
+    SyncService.resetPullState();
     await GoogleAuthService.signOut();
     try {
       await SupabaseService.client.auth.signOut().timeout(SyncService.timeout);

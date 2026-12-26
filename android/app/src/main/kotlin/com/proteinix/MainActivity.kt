@@ -220,6 +220,9 @@ class MainActivity : FlutterFragmentActivity() {
                         // run of them, and rebooking is the cheapest recovery
                         // there is.
                         "syncSteps" -> {
+                            // Re-book the two daily readings (midnight and
+                            // 4 am). An update or an OEM cleaner can drop
+                            // them, and every app open puts them back.
                             StepSamplingAlarmManager.schedule(this)
                             StepCounter.sample(this) { steps -> res.success(steps) }
                         }

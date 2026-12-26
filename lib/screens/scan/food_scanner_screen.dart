@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -273,40 +274,47 @@ class _ScannerState extends ConsumerState<FoodScannerScreen>
       );
     }
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: Column(
-        children: [
-          SafeArea(
-            bottom: false,
-            child: SizedBox(
-              height: 56,
-              child: Row(
-                children: [
-                  const SizedBox(width: 8),
-                  CircleIconButton(
-                    icon: Icons.arrow_back_rounded,
-                    background: AppColors.surfaceContainer,
-                    onTap: () => Navigator.maybePop(context),
-                  ),
-                  Expanded(
-                    child: Text('Log with Camera',
-                        textAlign: TextAlign.center,
-                        style: AppText.headlineMd()),
-                  ),
-                  CircleIconButton(
-                    icon: Icons.tips_and_updates_outlined,
-                    background: AppColors.surfaceContainer,
-                    onTap: _showTips,
-                  ),
-                  const SizedBox(width: 8),
-                ],
+    // Light status-bar icons: this screen is black, unlike the rest of the app.
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.light,
+        systemNavigationBarColor: Colors.black,
+        systemNavigationBarIconBrightness: Brightness.light,
+      ),
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: Column(
+          children: [
+            SafeArea(
+              bottom: false,
+              child: SizedBox(
+                height: 60,
+                child: Row(
+                  children: [
+                    const SizedBox(width: 12),
+                    CircleIconButton(
+                      icon: Icons.arrow_back_rounded,
+                      color: Colors.white,
+                      background: const Color(0x33FFFFFF),
+                      onTap: () => Navigator.maybePop(context),
+                    ),
+                    const Spacer(),
+                    CircleIconButton(
+                      icon: Icons.tips_and_updates_outlined,
+                      color: Colors.white,
+                      background: const Color(0x33FFFFFF),
+                      onTap: _showTips,
+                    ),
+                    const SizedBox(width: 12),
+                  ],
+                ),
               ),
             ),
-          ),
-          Expanded(child: _viewfinder()),
-          _controls(),
-        ],
+            Expanded(child: _viewfinder()),
+            _controls(),
+          ],
+        ),
       ),
     );
   }
@@ -318,7 +326,7 @@ class _ScannerState extends ConsumerState<FoodScannerScreen>
     final cam = _cam;
     if (cam == null || !cam.value.isInitialized) {
       return const Center(
-          child: CircularProgressIndicator(color: AppColors.primary));
+          child: CircularProgressIndicator(color: AppColors.amber));
     }
 
     final preview = cam.value.previewSize;
@@ -350,22 +358,37 @@ class _ScannerState extends ConsumerState<FoodScannerScreen>
             ),
           ),
         const ScanFrame(),
-        Align(
-          alignment: Alignment.center,
-          child: Container(
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              color: AppColors.background.withValues(alpha: 0.35),
-              borderRadius: AppRadius.pill,
-            ),
-            child: SegmentedPill<String>(
-              values: [for (final s in ref.watch(mealScheduleProvider)) s.key],
-              selected: _mealType,
-              activeColor: AppColors.primary,
-              activeTextColor: AppColors.onPrimary,
-              labelBuilder: (t) => MealScheduleService.labelFor(
-                  ref.read(mealScheduleProvider), t),
-              onChanged: (t) => setState(() => _mealType = t),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 20,
+          child: Center(
+            child: Text('Fill most of the frame with the food.',
+                style: AppText.body(color: Colors.white)),
+          ),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 12,
+          child: Center(
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: const Color(0x66000000),
+                borderRadius: AppRadius.pill,
+              ),
+              child: SegmentedPill<String>(
+                values: [
+                  for (final s in ref.watch(mealScheduleProvider)) s.key
+                ],
+                selected: _mealType,
+                activeColor: AppColors.amber,
+                activeTextColor: AppColors.ink,
+                labelBuilder: (t) => MealScheduleService.labelFor(
+                    ref.read(mealScheduleProvider), t),
+                onChanged: (t) => setState(() => _mealType = t),
+              ),
             ),
           ),
         ),
@@ -439,7 +462,7 @@ class _ScannerState extends ConsumerState<FoodScannerScreen>
 
   Widget _controls() {
     return Container(
-      color: AppColors.background,
+      color: Colors.black,
       padding: const EdgeInsets.only(top: AppSpacing.md),
       child: SafeArea(
         top: false,
@@ -473,12 +496,13 @@ class _ScannerState extends ConsumerState<FoodScannerScreen>
         IconBubble(
           icon: icon,
           size: 56,
-          color: active ? AppColors.primary : AppColors.onSurface,
-          background: AppColors.surfaceContainer,
+          color: active ? AppColors.amber : Colors.white,
+          background: const Color(0x33FFFFFF),
           onTap: onTap,
         ),
         const SizedBox(height: 8),
-        Text(label.toUpperCase(), style: AppText.labelCaps(size: 10)),
+        Text(label.toUpperCase(),
+            style: AppText.labelCaps(size: 10, color: Colors.white)),
       ],
     );
   }
@@ -512,7 +536,7 @@ class _ScannerState extends ConsumerState<FoodScannerScreen>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Icon(Icons.check_circle_outline_rounded,
-                          size: 18, color: AppColors.secondary),
+                          size: 18, color: AppColors.deepGreen),
                       const SizedBox(width: 10),
                       Expanded(child: Text(t, style: AppText.body())),
                     ],

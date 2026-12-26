@@ -1,5 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../../models/meal.dart';
+import '../../providers/meal_schedule_provider.dart';
+import '../../providers/subscription_provider.dart';
+import '../../services/supabase_service.dart';
+import '../auth/auth_shell.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_dimens.dart';
 import '../../core/theme/app_typography.dart';
@@ -37,13 +43,6 @@ class _AiCoachScreenState extends ConsumerState<AiCoachScreen> {
   final List<_ChatMessage> _messages = [];
   bool _thinking = false;
 
-  static const _prompts = [
-    (Icons.bedtime_outlined, 'Analyze my sleep'),
-    (Icons.restaurant_rounded, 'Meal ideas'),
-    (Icons.bolt_rounded, 'Protein gap'),
-    (Icons.local_fire_department_rounded, 'Am I on track?'),
-  ];
-
   @override
   void dispose() {
     _input.dispose();
@@ -71,16 +70,17 @@ class _AiCoachScreenState extends ConsumerState<AiCoachScreen> {
       return;
     }
 
-    // Everyone gets the same daily ceiling on coach messages, Pro included.
-    // Said in the chat rather than a dialog, so the conversation so far stays
+    // Past today's allowance (5 on Free, 30 on Pro). Said in the chat rather
+    // than a dialog, so the conversation so far stays
     // on screen and the user can still read the last answer.
     if (await PlanLimits.coachMessagesLeft() <= 0) {
+      final limit = await PlanLimits.coachLimit();
       if (!mounted) return;
       setState(() {
         _messages.add(_ChatMessage(text: text, fromUser: true));
         _messages.add(_ChatMessage(
           fromUser: false,
-          text: "That's today's ${PlanLimits.coachMessagesPerDay} coach "
+          text: "That's today's $limit coach "
               'messages. I will be back tomorrow — your nudge above keeps '
               'updating in the meantime.',
         ));
@@ -196,6 +196,10 @@ class _AiCoachScreenState extends ConsumerState<AiCoachScreen> {
       );
     }
 
+    // Chat is a Pro feature wherever Pro is enforced; the nudge is not.
+    final premium = ref.watch(isPremiumProvider).value ?? false;
+    final gated = kEnforcePremium && !premium;
+
     return Scaffold(
       backgroundColor: AppColors.background,
       // The composer owns the keyboard inset outright — see _Composer.
@@ -210,12 +214,18 @@ class _AiCoachScreenState extends ConsumerState<AiCoachScreen> {
         child: Column(
           children: [
             _topBar(started),
-            Expanded(child: started ? _conversation() : _emptyState()),
-            _Composer(
-              controller: _input,
-              onSend: () => _send(_input.text),
-              onSubmitted: _send,
-            ),
+            Expanded(child: _body()),
+            if (gated)
+              _GoProCard(
+                onTap: () => context.push('/paywall', extra: ProFeature.coach),
+              )
+            else
+              _Composer(
+                controller: _input,
+                onSend: () => _send(_input.text),
+                onSubmitted: _send,
+                thinking: _thinking,
+              ),
           ],
         ),
       ),
@@ -228,20 +238,16 @@ class _AiCoachScreenState extends ConsumerState<AiCoachScreen> {
           AppSpacing.page, AppSpacing.xs, AppSpacing.page, AppSpacing.xs),
       child: Row(
         children: [
-          const IconBubble(
-            icon: Icons.smart_toy_rounded,
-            color: AppColors.secondary,
-            size: 36,
-            tinted: true,
-          ),
-          const SizedBox(width: 10),
+          RoundBackButton(
+              onTap: () =>
+                  context.canPop() ? context.pop() : context.go('/home')),
+          const SizedBox(width: 12),
           Expanded(
-            child: Text('Proteinix Coach', style: AppText.headlineMd()),
+            child: Text('Coach', style: AppText.headlineLg()),
           ),
           if (started)
             CircleIconButton(
               icon: Icons.add_comment_outlined,
-              background: AppColors.surfaceContainer,
               onTap: _newChat,
             ),
         ],
@@ -259,65 +265,95 @@ class _AiCoachScreenState extends ConsumerState<AiCoachScreen> {
     if (profile == null) return const SizedBox.shrink();
     // Always today, whatever day the dashboard happens to be showing — a
     // nudge about last Tuesday is not something anyone can act on.
-    final today = AppDateUtils.toDateOnly(DateTime.now());
+    final now = DateTime.now();
+    final today = AppDateUtils.toDateOnly(now);
     final log = ref.watch(dailyLogProvider(today));
-    final nudge = CoachNudge.forToday(profile, log, DateTime.now());
+    final nudge = CoachNudge.forToday(profile, log, now);
 
-    final icon = switch (nudge.kind) {
-      CoachNudgeKind.protein => Icons.bolt_rounded,
-      CoachNudgeKind.calories => Icons.local_fire_department_rounded,
-      CoachNudgeKind.water => Icons.water_drop_rounded,
-      CoachNudgeKind.start => Icons.restaurant_rounded,
-      CoachNudgeKind.onTrack => Icons.check_circle_rounded,
-    };
+    // A protein gap comes with things to eat, and one tap to log them.
+    final foods = nudge.kind == CoachNudgeKind.protein
+        ? CoachNudge.suggestions(
+            profile.proteinGoalG - (log?.proteinG ?? 0),
+            lean: profile.calorieGoal > 0 &&
+                profile.calorieGoal - (log?.caloriesConsumed ?? 0) < 200,
+          )
+        : const <SuggestedFood>[];
+    final body = foods.isEmpty
+        ? nudge.body
+        : (now.hour < 19
+            ? 'Eat this to close the gap before dinner.'
+            : 'Eat this to close the gap tonight.');
 
     // The one dark card on this tab: ink ground, amber label and button,
     // light text. Every pairing reads at 4.5:1 or better on the ink.
-    const amber = Color(0xFFFFD27A);
-    const body = Color(0xFFD6E2DB);
+    const row = Color(0xFF1D3229);
 
     return Container(
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: AppColors.inverseSurface,
-        borderRadius: AppRadius.cardR,
-        boxShadow: AppColors.cardShadow,
+        color: AppColors.ink,
+        borderRadius: AppRadius.heroR,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Icon(icon, color: amber, size: 18),
-              const SizedBox(width: 8),
-              Text("TODAY'S NUDGE",
-                  style: AppText.labelCaps(color: amber, size: 12)),
-            ],
-          ),
+          Text("TODAY'S NUDGE",
+              style: AppText.labelCaps(color: AppColors.amberSoft, size: 12)),
           const SizedBox(height: 12),
           Text(
             nudge.headline,
-            style: AppText.display(color: AppColors.inverseOnSurface)
-                .copyWith(fontSize: 32, height: 1.08, letterSpacing: -0.8),
+            style: AppText.display(color: Colors.white)
+                .copyWith(fontSize: 34, height: 1.05, letterSpacing: -0.8),
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
           ),
           const SizedBox(height: 10),
-          Text(nudge.body,
-              style: AppText.body(color: body).copyWith(fontSize: 15)),
+          Text(body,
+              style: AppText.body(color: const Color(0xFFD6E2DB))
+                  .copyWith(fontSize: 15, height: 1.45)),
+          for (final f in foods) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: row,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(f.name,
+                        style: AppText.bodyBold(color: Colors.white)
+                            .copyWith(fontSize: 15)),
+                  ),
+                  Text('${f.proteinG.round()} g',
+                      style: AppText.bodyBold(color: AppColors.mint)),
+                ],
+              ),
+            ),
+          ],
           if (askable) ...[
             const SizedBox(height: AppSpacing.md),
             Material(
               color: _thinking
-                  ? AppColors.secondaryContainer.withValues(alpha: 0.5)
-                  : AppColors.secondaryContainer,
+                  ? AppColors.amber.withValues(alpha: 0.5)
+                  : AppColors.amber,
               borderRadius: AppRadius.pill,
               child: InkWell(
                 borderRadius: AppRadius.pill,
-                onTap: _thinking ? null : () => _send(nudge.followUp),
+                onTap: _thinking
+                    ? null
+                    : () => foods.isEmpty
+                        ? _send(nudge.followUp)
+                        : _logFoods(foods),
                 child: SizedBox(
                   height: 52,
                   child: Center(
-                    child: Text('Ask the coach about this',
-                        style: AppText.button(color: AppColors.inverseSurface)),
+                    child: Text(
+                        foods.isEmpty
+                            ? 'Ask the coach about this'
+                            : 'Log this now',
+                        style: AppText.button(color: AppColors.ink)),
                   ),
                 ),
               ),
@@ -328,55 +364,70 @@ class _AiCoachScreenState extends ConsumerState<AiCoachScreen> {
     );
   }
 
-  Widget _emptyState() {
-    return SingleChildScrollView(
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: const EdgeInsets.fromLTRB(
-          AppSpacing.page, AppSpacing.xs, AppSpacing.page, AppSpacing.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _nudgeCard(),
-          const SizedBox(height: AppSpacing.lg),
-          Text('Or ask anything',
-              textAlign: TextAlign.center, style: AppText.headlineMd()),
-          const SizedBox(height: 8),
-          Text(
-            "Macros, hydration, sleep or what to eat next — I can see "
-            "today's numbers.",
-            textAlign: TextAlign.center,
-            style: AppText.body(color: AppColors.onSurfaceVariant),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            alignment: WrapAlignment.center,
-            children: _prompts
-                .map((p) => MiniPill(
-                      label: p.$2,
-                      icon: p.$1,
-                      background: AppColors.surfaceContainer,
-                      onTap: () => _send(p.$2),
-                    ))
-                .toList(),
-          ),
-        ],
-      ),
-    );
+  /// Logs the suggested foods into whichever meal slot the clock is in.
+  Future<void> _logFoods(List<SuggestedFood> foods) async {
+    if (!await requireAccount(context, action: 'log a meal')) return;
+    final uid = SupabaseService.currentUserId;
+    if (uid == null || !mounted) return;
+
+    final now = DateTime.now();
+    final slots = ref.read(mealScheduleProvider);
+    var slot = slots.isEmpty ? 'dinner' : slots.first.key;
+    for (final s in slots) {
+      final p = s.time.split(':');
+      final at = (int.tryParse(p.first) ?? 0) * 60 +
+          (int.tryParse(p.length > 1 ? p[1] : '0') ?? 0);
+      if (at <= now.hour * 60 + now.minute) slot = s.key;
+    }
+
+    for (final f in foods) {
+      await MealService.addMeal(
+        ref,
+        Meal(
+          userId: uid,
+          date: AppDateUtils.toDateOnly(now),
+          mealType: slot,
+          foodName: f.name,
+          quantity: 1,
+          unit: 'serving',
+          calories: f.calories,
+          proteinG: f.proteinG,
+          carbsG: f.carbsG,
+          fatG: f.fatG,
+          logMethod: 'quick',
+          loggedAt: now,
+        ),
+      );
+    }
+    if (!mounted) return;
+    final g = foods.fold<double>(0, (a, f) => a + f.proteinG).round();
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text('Logged. $g g protein added.')));
   }
 
-  Widget _conversation() {
-    return ListView.builder(
+  static const _chips = ['Meal ideas', 'Am I on track?', 'Analyse my sleep'];
+
+  Widget _body() {
+    return ListView(
       controller: _scroll,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.fromLTRB(
-          AppSpacing.page, AppSpacing.sm, AppSpacing.page, AppSpacing.sm),
-      itemCount: _messages.length + (_thinking ? 1 : 0),
-      itemBuilder: (context, i) {
-        if (i == _messages.length) return const _TypingRow();
-        return _Bubble(message: _messages[i]);
-      },
+          AppSpacing.page, AppSpacing.xs, AppSpacing.page, AppSpacing.md),
+      children: [
+        _nudgeCard(),
+        const SizedBox(height: 16),
+        for (final m in _messages) _Bubble(message: m),
+        if (_thinking) const _TypingRow(),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final t in _chips)
+              AppChip(label: t, outlined: true, onTap: () => _send(t)),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -388,11 +439,13 @@ class _Composer extends StatelessWidget {
     required this.controller,
     required this.onSend,
     required this.onSubmitted,
+    required this.thinking,
   });
 
   final TextEditingController controller;
   final VoidCallback onSend;
   final ValueChanged<String> onSubmitted;
+  final bool thinking;
 
   @override
   Widget build(BuildContext context) {
@@ -406,45 +459,76 @@ class _Composer extends StatelessWidget {
     final insets = MediaQuery.viewInsetsOf(context).bottom;
     final bottom = insets > 0
         ? insets + AppSpacing.xs
-        : MediaQuery.paddingOf(context).bottom + 92;
+        : MediaQuery.paddingOf(context).bottom + 16;
 
     return Container(
       padding:
           EdgeInsets.fromLTRB(AppSpacing.page, 10, AppSpacing.page, bottom),
       color: AppColors.background,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(
-            child: TextField(
-              controller: controller,
-              style: AppText.body(),
-              cursorColor: AppColors.primary,
-              minLines: 1,
-              maxLines: 5,
-              textInputAction: TextInputAction.send,
-              onSubmitted: onSubmitted,
-              decoration: const InputDecoration(
-                hintText: 'Message your AI Coach…',
-                fillColor: AppColors.surfaceContainerLow,
-              ),
+          Container(
+            constraints: const BoxConstraints(minHeight: 52),
+            padding: const EdgeInsets.only(left: 20, right: 4),
+            decoration: BoxDecoration(
+              color: AppColors.card,
+              borderRadius: BorderRadius.circular(26),
+              boxShadow: AppColors.cardShadow,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: controller,
+                    style: AppText.body(),
+                    cursorColor: AppColors.deepGreen,
+                    minLines: 1,
+                    maxLines: 5,
+                    textInputAction: TextInputAction.send,
+                    onSubmitted: onSubmitted,
+                    decoration: const InputDecoration(
+                      hintText: 'Ask your coach',
+                      filled: false,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      contentPadding: EdgeInsets.symmetric(vertical: 14),
+                    ),
+                  ),
+                ),
+                Semantics(
+                  button: true,
+                  label: 'Send',
+                  child: GestureDetector(
+                    onTap: thinking ? null : onSend,
+                    behavior: HitTestBehavior.opaque,
+                    child: Container(
+                      width: 44,
+                      height: 44,
+                      decoration: const BoxDecoration(
+                        color: AppColors.ink,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.arrow_upward_rounded,
+                          color: Colors.white, size: 22),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(width: 10),
-          GestureDetector(
-            onTap: onSend,
-            child: Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: AppColors.primary,
-                shape: BoxShape.circle,
-                boxShadow:
-                    AppColors.glow(AppColors.primary, blur: 18, opacity: 0.35),
-              ),
-              child: const Icon(Icons.arrow_upward_rounded,
-                  color: AppColors.onPrimary, size: 22),
-            ),
+          const SizedBox(height: 6),
+          FutureBuilder<int>(
+            future: PlanLimits.coachMessagesLeft(),
+            builder: (_, snap) => snap.hasData
+                ? Text(
+                    '${snap.data} messages left today',
+                    style: AppText.bodySm(color: AppColors.mutedInk)
+                        .copyWith(fontSize: 12),
+                  )
+                : const SizedBox(height: 16),
           ),
         ],
       ),
@@ -462,48 +546,100 @@ class _Bubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final maxW = MediaQuery.of(context).size.width * 0.82;
     if (message.fromUser) {
       return Align(
         alignment: Alignment.centerRight,
         child: Container(
-          margin: const EdgeInsets.only(bottom: 20),
-          constraints: BoxConstraints(
-              maxWidth: MediaQuery.of(context).size.width * 0.78),
+          margin: const EdgeInsets.only(bottom: 14),
+          constraints: BoxConstraints(maxWidth: maxW),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          decoration: BoxDecoration(
-            color: AppColors.surfaceContainerHigh,
-            borderRadius: AppRadius.xlR,
+          decoration: const BoxDecoration(
+            color: AppColors.deepGreen,
+            borderRadius: BorderRadius.only(
+              topLeft: Radius.circular(22),
+              topRight: Radius.circular(22),
+              bottomLeft: Radius.circular(22),
+              bottomRight: Radius.circular(6),
+            ),
           ),
           child: Text(
             message.text,
-            style: AppText.body().copyWith(height: 1.5, fontSize: 15),
+            style: AppText.body(color: Colors.white)
+                .copyWith(height: 1.5, fontSize: 15),
           ),
         ),
       );
     }
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 20),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const IconBubble(
-            icon: Icons.smart_toy_rounded,
-            color: AppColors.secondary,
-            size: 28,
-            tinted: true,
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 14),
+        constraints: BoxConstraints(maxWidth: maxW),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: AppColors.card,
+          boxShadow: AppColors.cardShadow,
+          borderRadius: const BorderRadius.only(
+            topLeft: Radius.circular(22),
+            topRight: Radius.circular(22),
+            bottomLeft: Radius.circular(6),
+            bottomRight: Radius.circular(22),
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                message.text,
-                style: AppText.body().copyWith(height: 1.55, fontSize: 15),
-              ),
+        ),
+        child: Text(
+          message.text,
+          style: AppText.body().copyWith(height: 1.55, fontSize: 15),
+        ),
+      ),
+    );
+  }
+}
+
+/// Free plan: the composer is replaced by this amber card. The daily nudge
+/// above stays free.
+class _GoProCard extends StatelessWidget {
+  const _GoProCard({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final bottom = MediaQuery.paddingOf(context).bottom + 16;
+    return Padding(
+      padding:
+          EdgeInsets.fromLTRB(AppSpacing.page, 10, AppSpacing.page, bottom),
+      child: Material(
+        color: AppColors.amber,
+        borderRadius: AppRadius.heroR,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: AppRadius.heroR,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                const Icon(Icons.chat_bubble_outline_rounded,
+                    color: AppColors.ink, size: 24),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Go Pro to chat',
+                          style: AppText.headlineMd(color: AppColors.ink)),
+                      Text('Ask your coach anything about today.',
+                          style: AppText.bodySm(color: AppColors.ink)),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.arrow_forward_rounded,
+                    color: AppColors.ink, size: 22),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }

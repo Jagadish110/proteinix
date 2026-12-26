@@ -661,8 +661,9 @@ class NotificationService {
       ml >= 1000 ? '${(ml / 1000).toStringAsFixed(1)}L' : '${ml}ml';
 
   /// Thousands separators, so a step target reads "10,000" and not "10000".
-  static String _count(int n) => n.toString().replaceAllMapped(
-      RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]},');
+  static String _count(int n) => n
+      .toString()
+      .replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]},');
 
   /// Drops a meaningless ".0" — a 150g protein target should not read "150.0g".
   static String _grams(double g) =>
@@ -710,7 +711,7 @@ class NotificationService {
       final mm = t % 60;
       await _schedule(
         id: id++,
-        title: '💧 Stay Hydrated!',
+        title: 'Time for some water',
         body: body,
         when: _nextOccurrence(hh, mm),
         payload: 'water',
@@ -765,8 +766,8 @@ class NotificationService {
     final minutes = _minutesOf(time, fallbackHour: 8);
     await _schedule(
       id: id,
-      title: '${_mealEmoji(label)} Time for $label!',
-      body: 'Log your $label to stay on track with your goals.',
+      title: 'Time for $label',
+      body: 'Log your $label and keep your protein on track.',
       when: _nextOccurrence(minutes ~/ 60, minutes % 60),
       payload: 'meal:$label',
       details: const NotificationDetails(
@@ -802,21 +803,6 @@ class NotificationService {
   static const actionLogMeal = 'log_meal';
   static const actionSkipMeal = 'skip_meal';
 
-  static String _mealEmoji(String label) {
-    switch (label.toLowerCase()) {
-      case 'breakfast':
-        return '🍳';
-      case 'lunch':
-        return '🥗';
-      case 'dinner':
-        return '🍽️';
-      case 'snack':
-        return '🍎';
-      default:
-        return '🍴';
-    }
-  }
-
   // ── Step reminders ─────────────────────────────────────────────────────────
 
   /// Quotes the target, deliberately not the progress.
@@ -831,13 +817,13 @@ class NotificationService {
   /// alone is always true and still the user's own number.
   @visibleForTesting
   static String stepReminderBody(int goal, {required bool evening}) => evening
-      ? 'Push for your ${_count(goal)} steps before bedtime!'
+      ? 'A short walk before bed gets you to ${_count(goal)} steps.'
       : 'Halfway through the day — on track for ${_count(goal)} steps?';
 
   static Future<void> scheduleStepReminders(NotificationSettings s) async {
     await _schedule(
       id: stepBaseId,
-      title: '🚶 Step Check!',
+      title: 'Steps check-in',
       body: stepReminderBody(s.stepsGoal, evening: false),
       when: _nextOccurrence(12, 0),
       payload: 'step',
@@ -858,7 +844,7 @@ class NotificationService {
 
     await _schedule(
       id: stepBaseId + 1,
-      title: '🏃 Almost There!',
+      title: 'Evening steps check-in',
       body: stepReminderBody(s.stepsGoal, evening: true),
       when: _nextOccurrence(20, 0),
       payload: 'step',
@@ -888,7 +874,7 @@ class NotificationService {
 
     await _schedule(
       id: sleepBaseId,
-      title: '🌙 Bedtime Soon!',
+      title: 'Bedtime soon',
       body: 'Your sleep window opens in 30 minutes — start winding down.',
       when: _nextOccurrence(remindAt ~/ 60, remindAt % 60),
       payload: 'sleep',
@@ -961,10 +947,18 @@ class NotificationService {
     );
 
     const nudges = [
-      (0, Duration(hours: 1), 'Your plan is nearly ready',
-          'You are a couple of taps from your daily targets — pick up where you left off.'),
-      (1, Duration(hours: 24), 'Still want your plan?',
-          'Your answers are saved. Finish setting up and Proteinix will work out your targets.'),
+      (
+        0,
+        Duration(hours: 1),
+        'Your plan is nearly ready',
+        'You are a couple of taps from your daily targets — pick up where you left off.'
+      ),
+      (
+        1,
+        Duration(hours: 24),
+        'Still want your plan?',
+        'Your answers are saved. Finish setting up and Proteinix will work out your targets.'
+      ),
     ];
 
     final mode = _exactAlarmsAllowed
@@ -1109,7 +1103,7 @@ class NotificationService {
     await init();
     await _plugin.show(
       testId,
-      '🔔 Reminders are working',
+      'Reminders are working',
       'This is what your Proteinix reminders will look like.',
       const NotificationDetails(
         android: AndroidNotificationDetails(
@@ -1192,10 +1186,11 @@ class NotificationService {
 class AppNotificationColors {
   const AppNotificationColors._();
 
-  static const water = Color(0xFF00A2FF); // AppColors.hydrationBlue
-  static const meal = Color(0xFFFF5F1F); // AppColors.primaryContainer
-  static const step = Color(0xFFA9D300); // AppColors.secondaryContainer
-  static const sleep = Color(0xFF7C3AED);
+  // The app's own palette, so a notification reads as part of the app.
+  static const water = Color(0xFF1A70BC); // AppColors.waterBlue
+  static const meal = Color(0xFF0B5D3F); // AppColors.deepGreen
+  static const step = Color(0xFF14784F); // AppColors.greenMid
+  static const sleep = Color(0xFF6D4AD6); // AppColors.sleepViolet
 }
 
 /// Fires a one-off congratulation the moment a daily goal is reached.
@@ -1206,13 +1201,13 @@ class GoalAlerts {
   const GoalAlerts._();
 
   static const _water =
-      _Alert(key: 'water', id: 900, title: '💧 Hydration goal reached');
+      _Alert(key: 'water', id: 900, title: 'Hydration goal reached');
   static const _steps =
-      _Alert(key: 'steps', id: 901, title: '🔥 Step goal smashed');
+      _Alert(key: 'steps', id: 901, title: 'Step goal reached');
   static const _protein =
-      _Alert(key: 'protein', id: 902, title: '💪 Protein goal met');
+      _Alert(key: 'protein', id: 902, title: 'Protein goal met');
   static const _calories =
-      _Alert(key: 'calories', id: 903, title: '🍽️ Calorie budget reached');
+      _Alert(key: 'calories', id: 903, title: 'Calorie target reached');
 
   // Bodies are built here rather than stored on [_Alert], so each names the
   // target the user actually set. Every caller already passes their real goal
@@ -1290,6 +1285,7 @@ class NotificationSettings {
   final int waterIntervalHours;
   final String waterStartTime;
   final String waterEndTime;
+
   /// Targets quoted in reminder bodies. Not preferences and not persisted with
   /// the rest of this object — [NotificationService.load] fills them from the
   /// user's profile on every read, and [NotificationService.savePreferences]

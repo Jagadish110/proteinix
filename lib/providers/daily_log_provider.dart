@@ -211,6 +211,18 @@ class MealService {
     int ml, {
     int currentMl = 0,
   }) async {
+    // Water is stored as the day's running total, so adding to an empty cache
+    // writes a *smaller* total over the one the server holds. That is exactly
+    // the state right after signing in, before the restoring pull lands: load
+    // the day first, bounded so a bad connection never blocks the tap.
+    if (LocalDBService.getDailyLog(uid, date) == null) {
+      try {
+        await SyncService.pullFromSupabase(uid, force: true)
+            .timeout(const Duration(seconds: 6));
+      } catch (_) {
+        // Offline or slow: carry on with what is local.
+      }
+    }
     final newTotal = await LocalDBService.addWater(uid, ml, date: date);
     _refresh(ref);
 

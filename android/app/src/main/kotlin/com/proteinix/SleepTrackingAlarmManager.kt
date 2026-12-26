@@ -30,6 +30,9 @@ object SleepTrackingAlarmManager {
     private const val REQ_START = 101
     private const val REQ_STOP = 102
 
+    /** The "open the app" action attached to the bedtime and wake alarms. */
+    private const val REQ_SHOW = 103
+
     /** Sample slots occupy [REQ_SAMPLE_BASE, REQ_SAMPLE_BASE + MAX_SAMPLES). */
     private const val REQ_SAMPLE_BASE = 200
 
@@ -73,6 +76,38 @@ object SleepTrackingAlarmManager {
         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, pi)
     }
 
+    /**
+     * The bedtime and wake alarms, booked as alarm-clock alarms.
+     *
+     * An ordinary alarm can be held back for hours by a phone's power manager,
+     * and on the Infinix this app is tested on that is what happened: the
+     * bedtime alarm, every sample and the wake alarm were all delivered
+     * together at 08:17, after the user picked the phone up. The night then had
+     * no start at all and was recorded as empty.
+     *
+     * Alarm-clock alarms are the one kind the system treats as user-facing, so
+     * they are delivered on time through Doze and OEM freezing, and they need
+     * no special permission. Only these two are booked this way — the samples
+     * stay ordinary — so that even a night with every sample lost still has an
+     * exact start and end to measure between. The cost is that Android shows
+     * the usual alarm icon and "next alarm" time while one is pending.
+     */
+    private fun setClock(ctx: Context, atMs: Long, pi: PendingIntent) {
+        val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        try {
+            val show = PendingIntent.getActivity(
+                ctx, REQ_SHOW,
+                Intent(ctx, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            am.setAlarmClock(AlarmManager.AlarmClockInfo(atMs, show), pi)
+        } catch (e: Exception) {
+            // Refused for any reason: an ordinary alarm is still better than none.
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, pi)
+        }
+    }
+
     /** The next occurrence of `HH:mm` strictly after now. */
     private fun nextOccurrence(hm: String, fallbackHour: Int): Long {
         val parts = hm.split(":")
@@ -98,8 +133,8 @@ object SleepTrackingAlarmManager {
         // inside a 23:30–05:00 window has to stop at 05:00 this morning.
         val stopAt = nextOccurrence(wakeHm, 6)
 
-        set(ctx, startAt, pending(ctx, REQ_START, ACTION_START, wakeHm))
-        set(ctx, stopAt, pending(ctx, REQ_STOP, ACTION_STOP, null))
+        setClock(ctx, startAt, pending(ctx, REQ_START, ACTION_START, wakeHm))
+        setClock(ctx, stopAt, pending(ctx, REQ_STOP, ACTION_STOP, null))
 
         // Switching on mid-window has to start sampling now; the bedtime alarm
         // for this night has already passed and will not fire again until
@@ -135,7 +170,7 @@ object SleepTrackingAlarmManager {
             set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
             add(Calendar.DAY_OF_MONTH, 1)
         }
-        set(ctx, at.timeInMillis, pending(ctx, REQ_START, ACTION_START, wakeHm))
+        setClock(ctx, at.timeInMillis, pending(ctx, REQ_START, ACTION_START, wakeHm))
     }
 
     /**

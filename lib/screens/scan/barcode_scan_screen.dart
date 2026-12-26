@@ -1,14 +1,17 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_dimens.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/date_utils.dart';
 import '../../models/meal.dart';
 import '../../providers/daily_log_provider.dart';
 import '../../providers/meal_schedule_provider.dart';
+import '../../services/food_db_service.dart';
 import '../../services/meal_schedule_service.dart';
 import '../../services/open_food_facts_service.dart';
 import '../../services/supabase_service.dart';
@@ -81,7 +84,15 @@ class _BarcodeScanScreenState extends ConsumerState<BarcodeScanScreen> {
     HapticFeedback.selectionClick();
 
     try {
-      final product = await _lookup.lookup(code);
+      // The shared table first: a product someone has already scanned needs no
+      // trip to Open Food Facts. A miss falls through to it as before, and a
+      // product found there is offered back so the next scan is instant.
+      var product = await FoodDbService.byBarcode(code);
+      if (product == null) {
+        product = await _lookup.lookup(code);
+        if (product != null)
+          unawaited(FoodDbService.contributeBarcode(product));
+      }
       if (!mounted) return;
       if (product == null) {
         setState(() => _stage = _Stage.notFound);
@@ -157,33 +168,58 @@ class _BarcodeScanScreenState extends ConsumerState<BarcodeScanScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: const TerraAppBar(title: 'Scan Barcode'),
-      body: SafeArea(
-        child: switch (_stage) {
-          _Stage.scanning || _Stage.looking => _camera(),
-          _Stage.notFound => _message(
-              icon: Icons.search_off_rounded,
-              title: 'Not in the database yet',
-              message: 'No nutrition values on record for '
-                  '${_lastCode ?? 'this barcode'}. Search for it by name, or '
-                  'describe it to the AI instead.',
-            ),
-          _Stage.failed => _message(
-              icon: Icons.cloud_off_rounded,
-              title: "Couldn't look that up",
-              message: 'Check your connection and try again.',
-              retryCode: _lastCode,
-            ),
-        },
-      ),
-    );
+    final dark = _stage == _Stage.scanning || _stage == _Stage.looking;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+        value: dark
+            ? const SystemUiOverlayStyle(
+                statusBarColor: Colors.transparent,
+                statusBarIconBrightness: Brightness.light,
+                systemNavigationBarColor: Colors.black,
+                systemNavigationBarIconBrightness: Brightness.light,
+              )
+            : AppTheme.overlayStyle,
+        child: Scaffold(
+          backgroundColor: dark ? Colors.black : AppColors.background,
+          appBar: dark ? null : const TerraAppBar(title: 'Scan barcode'),
+          body: SafeArea(
+            child: switch (_stage) {
+              _Stage.scanning || _Stage.looking => _camera(),
+              _Stage.notFound => _message(
+                  icon: Icons.search_off_rounded,
+                  title: 'Not in the database yet',
+                  message: 'No nutrition values on record for '
+                      '${_lastCode ?? 'this barcode'}. Search for it by name, or '
+                      'describe it to the AI instead.',
+                ),
+              _Stage.failed => _message(
+                  icon: Icons.cloud_off_rounded,
+                  title: "Couldn't look that up",
+                  message: 'Check your connection and try again.',
+                  retryCode: _lastCode,
+                ),
+            },
+          ),
+        ));
   }
 
   Widget _camera() {
     return Column(
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+          child: Row(
+            children: [
+              CircleIconButton(
+                icon: Icons.arrow_back_rounded,
+                color: Colors.white,
+                background: const Color(0x33FFFFFF),
+                onTap: () => Navigator.maybePop(context),
+              ),
+              const Expanded(child: SizedBox.shrink()),
+              const SizedBox(width: 44),
+            ],
+          ),
+        ),
         Expanded(
           child: Padding(
             padding: const EdgeInsets.all(AppSpacing.page),
@@ -203,18 +239,18 @@ class _BarcodeScanScreenState extends ConsumerState<BarcodeScanScreen> {
                           ? 'Allow camera access in Settings to scan barcodes.'
                           : 'The camera could not be started. Close other '
                               'camera apps and try again.',
-                      accent: AppColors.error,
+                      accent: AppColors.rose,
                     ),
                   ),
                   // A plain guide box. Detection runs on the whole frame, so
                   // this only tells the user where to aim.
                   Center(
                     child: Container(
-                      width: 260,
+                      width: 280,
                       height: 140,
                       decoration: BoxDecoration(
                         borderRadius: AppRadius.lgR,
-                        border: Border.all(color: AppColors.primary, width: 2),
+                        border: Border.all(color: AppColors.amber, width: 3),
                       ),
                     ),
                   ),
@@ -223,7 +259,7 @@ class _BarcodeScanScreenState extends ConsumerState<BarcodeScanScreen> {
                       color: Color(0x99000000),
                       child: Center(
                         child:
-                            CircularProgressIndicator(color: AppColors.primary),
+                            CircularProgressIndicator(color: AppColors.amber),
                       ),
                     ),
                 ],
@@ -237,10 +273,9 @@ class _BarcodeScanScreenState extends ConsumerState<BarcodeScanScreen> {
           child: Text(
             _stage == _Stage.looking
                 ? 'Looking up $_lastCode…'
-                : 'Hold the barcode inside the box. Works for packaged food '
-                    'and drinks.',
+                : 'Hold the barcode inside the box.',
             textAlign: TextAlign.center,
-            style: AppText.body(color: AppColors.onSurfaceVariant),
+            style: AppText.body(color: Colors.white),
           ),
         ),
       ],
@@ -271,7 +306,6 @@ class _BarcodeScanScreenState extends ConsumerState<BarcodeScanScreen> {
           PillButton(
             label: 'Scan another barcode',
             tone: PillTone.outline,
-            glow: false,
             icon: Icons.qr_code_scanner_rounded,
             onPressed: _scanAgain,
           ),

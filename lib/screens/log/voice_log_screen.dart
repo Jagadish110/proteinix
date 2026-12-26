@@ -169,8 +169,7 @@ class _VoiceLogScreenState extends ConsumerState<VoiceLogScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       resizeToAvoidBottomInset: true,
-      appBar: const TerraAppBar(
-          title: 'Log by Voice', titleColor: AppColors.secondary),
+      appBar: const TerraAppBar(title: 'Say it'),
       body: GestureDetector(
         onTap: () => FocusScope.of(context).unfocus(),
         child: ListView(
@@ -193,9 +192,7 @@ class _VoiceLogScreenState extends ConsumerState<VoiceLogScreen> {
                         ? 'TAP TO ADD MORE'
                         : 'TAP TO SPEAK',
                 style: AppText.labelCaps(
-                  color: _listening
-                      ? AppColors.secondary
-                      : AppColors.onSurfaceVariant,
+                  color: _listening ? AppColors.deepGreen : AppColors.mutedInk,
                   size: 12,
                 ),
               ),
@@ -223,7 +220,7 @@ class _VoiceLogScreenState extends ConsumerState<VoiceLogScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Icon(Icons.graphic_eq_rounded,
-                          size: 14, color: AppColors.secondary),
+                          size: 14, color: AppColors.deepGreen),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text('"$t"',
@@ -238,9 +235,8 @@ class _VoiceLogScreenState extends ConsumerState<VoiceLogScreen> {
             ],
             const SizedBox(height: AppSpacing.md),
             PillButton(
-              label: _analyzing ? 'Analyzing…' : 'Analyze meal',
-              tone: PillTone.lime,
-              icon: Icons.auto_awesome_rounded,
+              label: _analyzing ? 'Analyzing…' : 'Done',
+              icon: Icons.check_rounded,
               loading: _analyzing,
               onPressed: hasText && !_analyzing ? _analyze : null,
             ),
@@ -250,7 +246,7 @@ class _VoiceLogScreenState extends ConsumerState<VoiceLogScreen> {
                 icon: Icons.mic_off_rounded,
                 title: 'Voice logging stalled',
                 message: _error,
-                accent: AppColors.error,
+                accent: AppColors.rose,
               ),
             ],
             if (_result != null) ...[
@@ -285,7 +281,7 @@ class _VoiceLogScreenState extends ConsumerState<VoiceLogScreen> {
           trailing: TerraBadge(
             label: 'AI parsed',
             icon: Icons.auto_awesome_rounded,
-            color: AppColors.secondary,
+            color: AppColors.deepGreen,
           ),
         ),
         const SizedBox(height: AppSpacing.sm),
@@ -296,9 +292,8 @@ class _VoiceLogScreenState extends ConsumerState<VoiceLogScreen> {
               title: item.name,
               subtitle:
                   'Approx. ${item.calories} kcal · ${item.quantity.round()}${item.unit}',
-              leading: FoodIcon(foodName: item.name, size: 48),
               trailing: const Icon(Icons.check_circle_rounded,
-                  color: AppColors.secondary, size: 22),
+                  color: AppColors.deepGreen, size: 22),
             ),
           ),
         ),
@@ -310,7 +305,7 @@ class _VoiceLogScreenState extends ConsumerState<VoiceLogScreen> {
             children: [
               Text('Estimated total', style: AppText.bodyBold()),
               Text('${r.totalCalories} kcal',
-                  style: AppText.data(color: AppColors.secondary)),
+                  style: AppText.data(color: AppColors.ink)),
             ],
           ),
         ),

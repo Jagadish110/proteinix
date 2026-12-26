@@ -24,6 +24,8 @@ class BootReceiver : BroadcastReceiver() {
         // the counter has to stay anchored across every midnight whether or
         // not sleep tracking is on. A reboot drops these alarms like any
         // other, and nothing else re-books them.
+        // Two short readings a day (just after midnight, and 4 am) so each
+        // day's count is anchored whether or not the app is opened first.
         StepSamplingAlarmManager.schedule(ctx)
 
         val prefs = ctx.getSharedPreferences(

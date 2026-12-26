@@ -3,6 +3,19 @@ import '../../models/user_profile.dart';
 
 enum CoachNudgeKind { start, protein, calories, water, onTrack }
 
+/// One thing the nudge suggests eating, with typical values for a normal
+/// serving — enough to log it in a tap and let the user correct it later.
+class SuggestedFood {
+  const SuggestedFood(
+      this.name, this.proteinG, this.calories, this.carbsG, this.fatG);
+
+  final String name;
+  final double proteinG;
+  final int calories;
+  final double carbsG;
+  final double fatG;
+}
+
 /// The one thing worth telling the user right now, worked out from today's
 /// numbers — "26g protein short, eat this".
 ///
@@ -58,6 +71,22 @@ class CoachNudge {
     }
     return '100g grilled chicken or 150g paneer now, and eggs or dal at '
         'your next meal';
+  }
+
+  /// The same advice as [proteinFoods], as items that can be shown and logged.
+  static List<SuggestedFood> suggestions(double gapG, {bool lean = false}) {
+    const paneer100 = SuggestedFood('100 g paneer', 18, 265, 1.2, 20);
+    const paneer150 = SuggestedFood('150 g paneer', 27, 398, 1.8, 30);
+    const dal = SuggestedFood('1 katori dal', 9, 150, 20, 4);
+    const milk = SuggestedFood('1 glass milk', 8, 150, 12, 8);
+    const eggs2 = SuggestedFood('2 boiled eggs', 12, 156, 1.2, 10);
+    const whites = SuggestedFood('3 egg whites', 11, 52, 0.7, 0.2);
+    const curd = SuggestedFood('1 cup low-fat curd', 10, 100, 8, 2);
+    if (lean) return const [whites, curd];
+    if (gapG <= 8) return const [milk];
+    if (gapG <= 15) return const [eggs2, dal];
+    if (gapG <= 25) return const [paneer100, dal];
+    return const [paneer150, dal];
   }
 
   static CoachNudge forToday(UserProfile p, DailyLog? log, DateTime now) {

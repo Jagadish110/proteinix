@@ -1,27 +1,24 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show PlatformException;
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:purchases_flutter/purchases_flutter.dart';
-import '../../core/constants/strings.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_dimens.dart';
 import '../../core/theme/app_typography.dart';
 import '../../providers/subscription_provider.dart';
 import '../../services/subscription_service.dart';
 import '../../core/utils/entitlement_gate.dart';
-import '../../services/notification_service.dart';
 import '../../services/plan_limits.dart';
+import '../../services/supabase_service.dart';
 import '../../widgets/ui/ui.dart';
 
 /// The Proteinix Pro paywall — one plan, billed monthly or yearly through
-/// Google Play. Shown when a Free user reaches a Pro feature or runs out of
+/// Razorpay (UPI, card or netbanking). Shown when a Free user reaches a Pro feature or runs out of
 /// the day's free photo scans (see requireEntitlement), or taps Upgrade.
 ///
-/// Everything about money on this screen comes from the store product: the
-/// price, and whether a free trial applies to *this* account. Nothing is
-/// charged, promised or hidden that Play itself would not show at checkout —
-/// the price after a trial is on screen before the button is.
+/// The prices come from Razorpay itself, via the `billing` function, so
+/// nothing is shown that checkout would not charge. The terms sit directly
+/// under the button.
 class PaywallScreen extends ConsumerStatefulWidget {
   const PaywallScreen({super.key, this.feature});
 
@@ -34,154 +31,83 @@ class PaywallScreen extends ConsumerStatefulWidget {
 }
 
 class _PaywallScreenState extends ConsumerState<PaywallScreen> {
-  Package? _selected;
+  BillingPlan? _selected;
   bool _purchasing = false;
   bool _restoring = false;
   String? _error;
 
   static const _perks = [
-    (Icons.camera_alt_rounded, 'Unlimited photo scans'),
-    (Icons.mic_rounded, 'Log meals hands-free by voice'),
-    (
-      Icons.auto_awesome_rounded,
-      'Personal AI coach that knows your daily numbers'
-    ),
+    'Voice and typed meal logging',
+    'Plate photo scans',
+    'Unlimited Quick Picks',
+    'AI Coach chat',
   ];
 
   String get _headline => switch (widget.feature) {
-        ProFeature.photoScan => "You've used today's free scans",
+        ProFeature.photoScan => 'Photo scans are a Pro feature',
         ProFeature.voiceLog => 'Voice logging is a Pro feature',
-        ProFeature.textLog => 'AI logging is a Pro feature',
+        ProFeature.textLog => 'Typed logging is a Pro feature',
         ProFeature.coach => 'The AI Coach is a Pro feature',
-        null => 'Go Pro',
+        ProFeature.quickPicks => 'Your 3 free Quick Picks are full',
+        null => 'Log meals in seconds',
       };
 
-  String get _subhead => switch (widget.feature) {
-        ProFeature.photoScan =>
-          'Free includes ${PlanLimits.freeScansPerDay} photo scans a day. '
-              'Search and barcode logging stay free and unlimited.',
-        _ => 'Search, barcode logging and your dashboard stay free. '
-            'Free also includes ${PlanLimits.freeScansPerDay} photo scans '
-            'a day.',
-      };
+  String get _subhead => 'Free keeps search, barcode scanning and '
+      '${PlanLimits.freeQuickPicks} Quick Picks. Everything AI is Pro.';
 
-  /// What the main button says for [p]: the trial if Play will grant one to
-  /// this account, the price otherwise.
-  String _cta(Package p) {
-    final days = SubscriptionService.freeTrialDays(p);
-    if (days > 0) return 'Start $days-day free trial';
-    return 'Subscribe — ${_priceWithPeriod(p)}';
-  }
-
-  String _priceWithPeriod(Package p) {
-    final price = p.storeProduct.priceString;
-    return switch (p.packageType) {
-      PackageType.annual => '$price / year',
-      PackageType.monthly => '$price / month',
-      PackageType.weekly => '$price / week',
-      _ => price,
-    };
-  }
+  String _cta(BillingPlan p) => 'Subscribe — ${p.priceWithPeriod}';
 
   /// The terms, in full, directly under the button — what is charged, when,
-  /// and how to stop it. Shown for whichever plan is selected.
-  String _terms(Package p) {
-    final days = SubscriptionService.freeTrialDays(p);
-    final price = _priceWithPeriod(p);
-    if (days > 0) {
-      return 'Free for $days days, then $price, charged to your Google Play '
-          'account. We will remind you '
-          '${NotificationService.trialReminderLead.inDays} days before the '
-          'trial ends. Cancel any time in one tap from Profile → '
-          'Subscription and you will not be charged.';
-    }
-    return '$price, charged to your Google Play account and renewed '
-        'automatically. Cancel any time in one tap from Profile → '
-        'Subscription.';
-  }
+  /// and how to stop it.
+  String _terms(BillingPlan p) =>
+      '${p.priceWithPeriod}, paid through Razorpay with UPI, card or '
+      'netbanking and renewed automatically. Cancel any time from '
+      'Profile → Subscription; you keep Pro until the period you paid for '
+      'ends.';
 
-  String _cycleLabel(Package p) {
-    switch (p.packageType) {
-      case PackageType.monthly:
-        return 'Monthly';
-      case PackageType.annual:
-        return 'Annual';
-      case PackageType.weekly:
-        return 'Weekly';
-      case PackageType.lifetime:
-        return 'Lifetime';
-      default:
-        return p.storeProduct.title;
-    }
-  }
-
-  String _description(Package p, Offering offering) {
-    final price = p.storeProduct.priceString;
-    final trialDays = SubscriptionService.freeTrialDays(p);
-    if (trialDays > 0) {
-      return '$trialDays days free, then ${_priceWithPeriod(p)}';
-    }
-    if (p.packageType == PackageType.annual) {
-      final monthly = offering.monthly;
-      if (monthly != null && monthly.storeProduct.price > 0) {
-        final equivMonthly = p.storeProduct.price / 12;
-        final savePct = (1 - (equivMonthly / monthly.storeProduct.price)) * 100;
-        if (savePct > 1) {
-          return '$price / year — save ${savePct.round()}% vs monthly';
+  String _detail(BillingPlan p, List<BillingPlan> all) {
+    if (p.isYearly) {
+      final monthly = all.where((x) => !x.isYearly).firstOrNull;
+      if (monthly != null && monthly.amount > 0) {
+        final save = (1 - (p.amount / 12) / monthly.amount) * 100;
+        if (save > 1) {
+          return '${p.price} / year — save ${save.round()}% vs monthly';
         }
       }
-      return '$price / year';
     }
-    if (p.packageType == PackageType.monthly) return '$price / month';
-    return price;
+    return p.priceWithPeriod;
   }
 
-  void _selectDefault(Offering offering) {
+  void _selectDefault(List<BillingPlan> plans) {
     if (_selected != null) return;
-    _selected = offering.annual ??
-        (offering.availablePackages.isNotEmpty
-            ? offering.availablePackages.first
-            : null);
+    _selected = plans.where((p) => p.isYearly).firstOrNull ?? plans.first;
   }
 
   Future<void> _purchase() async {
-    final pkg = _selected;
-    if (pkg == null || _purchasing) return;
+    final plan = _selected;
+    if (plan == null || _purchasing) return;
     setState(() {
       _purchasing = true;
       _error = null;
     });
     try {
-      final info = await SubscriptionService.instance.purchase(pkg);
-      final entitled = info.entitlements.active
-          .containsKey(SubscriptionService.entitlementId);
-      // Booked before anything else can go wrong: the paywall promised a
-      // reminder ahead of the first charge, so a trial must never start
-      // without one.
-      final trialEnd = SubscriptionService.trialEnd(info);
-      if (trialEnd != null) {
-        await NotificationService.scheduleTrialEndingReminder(
-          trialEnd: trialEnd,
-          priceLabel: _priceWithPeriod(pkg),
-        );
-      }
+      final pro = await SubscriptionService.instance
+          .subscribe(plan, email: SupabaseService.currentUser?.email);
       if (!mounted) return;
       ref.invalidate(isPremiumProvider);
-      if (entitled) {
+      if (pro) {
         context.pop(true);
         return;
       }
       setState(() => _error =
-          "Purchase went through but Pro didn't unlock — try Restore Purchases, or contact support.");
-    } on PlatformException catch (e) {
-      final cancelled = PurchasesErrorHelper.getErrorCode(e) ==
-          PurchasesErrorCode.purchaseCancelledError;
-      if (!cancelled && mounted) {
-        setState(() => _error = 'Purchase failed. Please try again.');
-      }
+          "Payment went through but Pro hasn't unlocked yet — tap Restore in a minute, or contact support.");
+    } on CheckoutCancelled {
+      // Closed checkout: nothing to say.
+    } on BillingException catch (e) {
+      if (mounted) setState(() => _error = e.message);
     } catch (_) {
       if (mounted) {
-        setState(() => _error = 'Purchase failed. Please try again.');
+        setState(() => _error = 'Payment failed. Please try again.');
       }
     } finally {
       if (mounted) setState(() => _purchasing = false);
@@ -195,12 +121,10 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
       _error = null;
     });
     try {
-      final info = await SubscriptionService.instance.restore();
-      final entitled = info.entitlements.active
-          .containsKey(SubscriptionService.entitlementId);
+      final status = await SubscriptionService.instance.restore();
       if (!mounted) return;
       ref.invalidate(isPremiumProvider);
-      if (entitled) {
+      if (status.isPro) {
         context.pop(true);
         return;
       }
@@ -208,7 +132,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
     } catch (_) {
       if (mounted) {
         setState(() => _error =
-            'Could not restore purchases. Check your connection and try again.');
+            'Could not check your subscription. Check your connection and try again.');
       }
     } finally {
       if (mounted) setState(() => _restoring = false);
@@ -217,120 +141,145 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final offeringAsync = ref.watch(subscriptionOfferingProvider);
+    final plansAsync = ref.watch(billingPlansProvider);
     final busy = _purchasing || _restoring;
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: const TerraAppBar(title: '${AppStrings.appName} Pro'),
-      body: SafeArea(
-        child: offeringAsync.when(
-          loading: () => const Center(
-            child: CircularProgressIndicator(color: AppColors.primary),
-          ),
-          error: (_, __) => _unavailable(),
-          data: (offering) {
-            if (offering == null || offering.availablePackages.isEmpty) {
-              return _unavailable();
-            }
-            _selectDefault(offering);
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.light,
+        systemNavigationBarColor: AppColors.deepGreen,
+        systemNavigationBarIconBrightness: Brightness.light,
+      ),
+      child: Scaffold(
+        backgroundColor: AppColors.deepGreen,
+        body: SafeArea(
+          child: plansAsync.when(
+            loading: () => const Center(
+              child: CircularProgressIndicator(color: AppColors.amber),
+            ),
+            error: (_, __) => _unavailable(),
+            data: (plans) {
+              if (plans.isEmpty) return _unavailable();
+              _selectDefault(plans);
 
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(AppSpacing.page, AppSpacing.md,
-                  AppSpacing.page, AppSpacing.lg),
-              children: [
-                const Center(
-                  child: IconBubble(
-                    icon: Icons.auto_awesome_rounded,
-                    color: AppColors.primary,
-                    size: 72,
-                    tinted: true,
+              // Yearly first.
+              final packages = [...plans]..sort(
+                  (a, b) => (a.isYearly ? 0 : 1).compareTo(b.isYearly ? 0 : 1));
+
+              return ListView(
+                padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.page, 12, AppSpacing.page, AppSpacing.lg),
+                children: [
+                  Row(
+                    children: [
+                      Semantics(
+                        button: true,
+                        label: 'Close',
+                        child: GestureDetector(
+                          onTap: () => context.pop(false),
+                          behavior: HitTestBehavior.opaque,
+                          child: Container(
+                            width: 44,
+                            height: 44,
+                            decoration: const BoxDecoration(
+                                color: AppColors.greenMid,
+                                shape: BoxShape.circle),
+                            child: const Icon(Icons.close_rounded,
+                                color: Colors.white, size: 22),
+                          ),
+                        ),
+                      ),
+                      const Spacer(),
+                      TextLink(
+                        _restoring ? 'Restoring…' : 'Restore',
+                        color: AppColors.mintTint,
+                        onTap: busy ? null : _restore,
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                // Naming the reason they are here. Someone who has just run
-                // out of free scans is a different person from someone
-                // browsing plans from Settings, and a headline that ignores
-                // which one they are reads as a generic sales pitch.
-                Text(
-                  _headline,
-                  textAlign: TextAlign.center,
-                  style: AppText.headlineLg(),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  _subhead,
-                  textAlign: TextAlign.center,
-                  style: AppText.body(color: AppColors.onSurfaceVariant),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                ..._perks.map((p) => Padding(
-                      padding: const EdgeInsets.only(bottom: 14),
+                  const SizedBox(height: AppSpacing.sm),
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: SpecTag('Proteinix Pro'),
+                  ),
+                  const SizedBox(height: 10),
+                  // Naming the reason they are here. Someone who has just run
+                  // out of free scans is a different person from someone
+                  // browsing plans.
+                  Text(_headline,
+                      style: AppText.display(color: Colors.white)
+                          .copyWith(fontSize: 36, height: 1.1)),
+                  const SizedBox(height: 8),
+                  Text(_subhead,
+                      style: AppText.body(color: AppColors.mintTint)),
+                  const SizedBox(height: AppSpacing.md),
+                  for (final p in _perks)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
                       child: Row(
                         children: [
-                          IconBubble(
-                              icon: p.$1,
-                              color: AppColors.secondary,
-                              size: 40,
-                              tinted: true),
+                          Container(
+                            width: 26,
+                            height: 26,
+                            decoration: const BoxDecoration(
+                                color: AppColors.mint, shape: BoxShape.circle),
+                            child: const Icon(Icons.check_rounded,
+                                size: 17, color: AppColors.ink),
+                          ),
                           const SizedBox(width: 14),
                           Expanded(
-                            child: Text(p.$2, style: AppText.body()),
-                          ),
+                              child: Text(p,
+                                  style: AppText.bodyBold(color: Colors.white)
+                                      .copyWith(fontSize: 15))),
                         ],
                       ),
-                    )),
-                const SizedBox(height: AppSpacing.sm),
-                ...offering.availablePackages.map((pkg) => Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: RadioOptionCard(
-                        title: _cycleLabel(pkg),
-                        description: _description(pkg, offering),
-                        selected: _selected?.identifier == pkg.identifier,
-                        onTap: busy
-                            ? () {}
-                            : () => setState(() => _selected = pkg),
-                      ),
-                    )),
-                const SizedBox(height: AppSpacing.md),
-                if (_error != null) ...[
-                  Text(_error!,
-                      textAlign: TextAlign.center,
-                      style: AppText.bodySm(color: AppColors.error)),
-                  const SizedBox(height: AppSpacing.sm),
-                ],
-                PillButton(
-                  label: _purchasing
-                      ? 'Processing…'
-                      : _selected == null
-                          ? 'Subscribe'
-                          : _cta(_selected!),
-                  loading: _purchasing,
-                  onPressed: (busy || _selected == null) ? null : _purchase,
-                ),
-                if (_selected != null) ...[
-                  const SizedBox(height: 10),
-                  // The price after the trial sits right under the button
-                  // that starts it, never behind a link or a second screen.
-                  Text(
-                    _terms(_selected!),
-                    textAlign: TextAlign.center,
-                    style: AppText.bodySm(color: AppColors.onSurfaceVariant),
-                  ),
-                ],
-                const SizedBox(height: AppSpacing.sm),
-                Center(
-                  child: TextButton(
-                    onPressed: busy ? null : _restore,
-                    child: Text(
-                      _restoring ? 'Restoring…' : 'Restore purchases',
-                      style: AppText.bodySm(color: AppColors.onSurfaceVariant),
                     ),
+                  const SizedBox(height: AppSpacing.xs),
+                  for (final pkg in packages)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: _PlanCard(
+                        title: pkg.isYearly ? 'Yearly' : 'Monthly',
+                        detail: _detail(pkg, plans),
+                        selected: _selected?.key == pkg.key,
+                        bestValue: pkg.isYearly,
+                        onTap:
+                            busy ? null : () => setState(() => _selected = pkg),
+                      ),
+                    ),
+                  const SizedBox(height: AppSpacing.xs),
+                  if (_error != null) ...[
+                    Text(_error!,
+                        textAlign: TextAlign.center,
+                        style: AppText.bodySm(color: AppColors.roseTint)),
+                    const SizedBox(height: AppSpacing.sm),
+                  ],
+                  PillButton(
+                    label: _purchasing
+                        ? 'Processing…'
+                        : _selected == null
+                            ? 'Start Pro'
+                            : _cta(_selected!),
+                    tone: PillTone.lime,
+                    loading: _purchasing,
+                    onPressed: (busy || _selected == null) ? null : _purchase,
                   ),
-                ),
-              ],
-            );
-          },
+                  if (_selected != null) ...[
+                    const SizedBox(height: 10),
+                    // The price after the trial sits right under the button
+                    // that starts it, never behind a link or a second screen.
+                    Text(
+                      _terms(_selected!),
+                      textAlign: TextAlign.center,
+                      style: AppText.bodySm(color: AppColors.mintTint)
+                          .copyWith(fontSize: 12),
+                    ),
+                  ],
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
@@ -340,9 +289,90 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
     return const TerraEmptyState(
       icon: Icons.cloud_off_rounded,
       title: 'Pro unavailable',
-      message:
-          "Couldn't load subscription plans. Check your connection and try again.",
-      accent: AppColors.error,
+      message: "Couldn't load the plans. Check your connection and try again.",
+      accent: AppColors.rose,
+    );
+  }
+}
+
+/// A plan option. Selected gets a 2 px deep-green ring and a filled check.
+class _PlanCard extends StatelessWidget {
+  const _PlanCard({
+    required this.title,
+    required this.detail,
+    required this.selected,
+    required this.bestValue,
+    required this.onTap,
+  });
+
+  final String title;
+  final String detail;
+  final bool selected;
+  final bool bestValue;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '$title. $detail',
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          constraints: const BoxConstraints(minHeight: 72),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: AppColors.card,
+            borderRadius: AppRadius.cardR,
+            border:
+                selected ? Border.all(color: AppColors.amber, width: 3) : null,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                            child: Text(title, style: AppText.headlineMd())),
+                        if (bestValue) ...[
+                          const SizedBox(width: 8),
+                          const SpecTag('Best value'),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(detail,
+                        style: AppText.body(color: AppColors.mutedInk)),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: selected ? AppColors.deepGreen : Colors.transparent,
+                  border: selected
+                      ? null
+                      : Border.all(color: AppColors.lineStrong, width: 2),
+                ),
+                child: selected
+                    ? const Icon(Icons.check_rounded,
+                        size: 18, color: Colors.white)
+                    : null,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

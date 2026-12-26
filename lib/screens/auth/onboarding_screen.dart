@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../core/constants/strings.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_dimens.dart';
 import '../../core/theme/app_typography.dart';
@@ -20,6 +19,7 @@ import '../../services/notification_service.dart';
 import '../../services/onboarding_draft_service.dart';
 import '../../services/supabase_service.dart';
 import '../../widgets/ui/ui.dart';
+import 'auth_shell.dart';
 
 enum WeightUnit { kg, lbs }
 
@@ -41,12 +41,8 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 
 class _OnboardingState extends ConsumerState<OnboardingScreen>
     with WidgetsBindingObserver {
-  static const _steps = 3;
-  static const _stepTitles = [
-    AppStrings.personalProfile,
-    '66% Complete',
-    'Almost there',
-  ];
+  // Goal, About you, Activity, Your plan.
+  static const _steps = 4;
 
   final _page = PageController();
   int _step = 0;
@@ -242,7 +238,7 @@ class _OnboardingState extends ConsumerState<OnboardingScreen>
       v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(1);
 
   void _onFieldChanged() {
-    if ((_step == 0 || _step == 1) && mounted) setState(() {});
+    if (_step == 1 && mounted) setState(() {});
   }
 
   /// Leaving the app mid-wizard is the moment worth persisting: it is the one
@@ -329,27 +325,67 @@ class _OnboardingState extends ConsumerState<OnboardingScreen>
   }
 
   // ── Navigation ────────────────────────────────────────────────────────
+  // Plausible ranges. Out-of-range values show a rose message under the
+  // field rather than a blocking dialog.
+  String? get _ageError {
+    if (_age.text.isEmpty) return null;
+    final a = int.tryParse(_age.text) ?? 0;
+    return (a < 10 || a > 100) ? 'Enter an age from 10 to 100.' : null;
+  }
+
+  String? get _weightError {
+    if (_weight.text.isEmpty) return null;
+    final kg = _weightKg;
+    return (kg < 25 || kg > 350) ? 'That weight looks off.' : null;
+  }
+
+  String? get _heightError {
+    if (_height.text.isEmpty) return null;
+    final cm = _heightCm;
+    return (cm < 100 || cm > 250) ? 'That height looks off.' : null;
+  }
+
+  String? get _targetError {
+    if (!_needsTargetWeight || _targetWeight.text.isEmpty) return null;
+    final target = _targetWeightKg;
+    if (target == null || target <= 0) return 'Enter a target weight.';
+    // Directionally sane, not just present — a "goal" weight above current
+    // weight for someone who picked Lose Weight is a typo, not a target the
+    // recalibration math can act on.
+    if (_goal == 'Lose Weight' && target >= _weightKg) {
+      return 'Should be lower than your weight now.';
+    }
+    if (_goal == 'Gain Weight' && target <= _weightKg) {
+      return 'Should be higher than your weight now.';
+    }
+    return null;
+  }
+
   bool get _canAdvance {
     switch (_step) {
       case 0:
-        return _name.text.trim().isNotEmpty &&
-            (int.tryParse(_age.text) ?? 0) > 0 &&
-            _weightKg > 0 &&
-            _heightCm > 0;
+        return _goal != null;
       case 1:
-        if (_goal == null) return false;
+        if (_name.text.trim().isEmpty) return false;
+        if (_ageError != null || _weightError != null || _heightError != null) {
+          return false;
+        }
+        if ((int.tryParse(_age.text) ?? 0) <= 0 ||
+            _weightKg <= 0 ||
+            _heightCm <= 0) {
+          return false;
+        }
         if (_needsTargetWeight) {
           final target = _targetWeightKg;
-          if (target == null || target <= 0) return false;
-          // Directionally sane, not just present — a "goal" weight above
-          // current weight for someone who picked Lose Weight is a typo,
-          // not a target the recalibration math below can act on.
-          if (_goal == 'Lose Weight' && target >= _weightKg) return false;
-          if (_goal == 'Gain Weight' && target <= _weightKg) return false;
+          if (target == null || target <= 0 || _targetError != null) {
+            return false;
+          }
         }
         return true;
       case 2:
         return _activity != null;
+      case 3:
+        return true;
       default:
         return false;
     }
@@ -403,9 +439,6 @@ class _OnboardingState extends ConsumerState<OnboardingScreen>
       goal: _goal ?? 'Maintain Weight',
       activityLevel: _activity ?? 'Moderately Active',
     );
-
-    final confirmed = await _showTargetsSheet(targets);
-    if (confirmed != true || !mounted) return;
 
     setState(() => _saving = true);
     try {
@@ -478,80 +511,19 @@ class _OnboardingState extends ConsumerState<OnboardingScreen>
     }
   }
 
-  Future<bool?> _showTargetsSheet(Map<String, num> t) {
-    return showModalBottomSheet<bool>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.only(
-          left: AppSpacing.page,
-          right: AppSpacing.page,
-          bottom: MediaQuery.of(ctx).padding.bottom + AppSpacing.md,
-        ),
-        child: TerraCard(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SectionLabel('Your daily targets'),
-              const SizedBox(height: AppSpacing.sm),
-              Text('${t['calories']}',
-                  style: AppText.display(color: AppColors.primary)),
-              Text('KCAL PER DAY', style: AppText.labelCaps(size: 11)),
-              const SizedBox(height: AppSpacing.md),
-              const Divider(color: AppColors.outline),
-              const SizedBox(height: AppSpacing.sm),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _target('Protein', '${(t['protein_g'] ?? 0).round()}g',
-                      AppColors.protein),
-                  _target('Carbs', '${(t['carbs_g'] ?? 0).round()}g',
-                      AppColors.carbs),
-                  _target(
-                      'Fats', '${(t['fat_g'] ?? 0).round()}g', AppColors.fat),
-                  _target('Fiber', '${(t['fiber_g'] ?? 0).round()}g',
-                      AppColors.fiber),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _target('Water', '${t['water_ml']}ml', AppColors.water),
-                  _target('Steps', '${t['steps']}', AppColors.secondary),
-                  _target('Sleep', '${t['sleep_hrs']}h', AppColors.tertiary),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.md),
-              PillButton(
-                label: 'Start tracking',
-                trailingIcon: Icons.arrow_forward_rounded,
-                onPressed: () => Navigator.pop(ctx, true),
-              ),
-              const SizedBox(height: 8),
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Adjust my answers'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _target(String label, String value, Color color) => Column(
-        children: [
-          Text(value, style: AppText.data(color: color)),
-          const SizedBox(height: 2),
-          Text(label.toUpperCase(), style: AppText.labelCaps(size: 9)),
-        ],
+  Map<String, num> get _plan => NutritionCalculator.dailyTargets(
+        gender: _gender,
+        age: int.tryParse(_age.text) ?? 28,
+        heightCm: _heightCm,
+        weightKg: _weightKg,
+        goal: _goal ?? 'Maintain Weight',
+        activityLevel: _activity ?? 'Moderately Active',
       );
 
   // ── Build ─────────────────────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
+    final last = _step == _steps - 1;
     return PopScope(
       // Most entry points reach this screen via `context.go(...)`, which
       // leaves nothing on the Navigator stack for system back to pop —
@@ -564,90 +536,149 @@ class _OnboardingState extends ConsumerState<OnboardingScreen>
       },
       child: Scaffold(
         backgroundColor: AppColors.background,
-        appBar: TerraAppBar(
-          title: 'Proteinix Wellness',
-          titleColor: AppColors.secondary,
-          onBack: _back,
-        ),
         resizeToAvoidBottomInset: true,
         body: DismissKeyboard(
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.page, AppSpacing.sm, AppSpacing.page, 0),
-                child: Column(
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text('STEP ${_step + 1} OF $_steps',
-                            style: AppText.labelCaps(
-                                color: AppColors.secondary, size: 11)),
-                        Text(_stepTitles[_step],
-                            style: AppText.labelCaps(
-                                color: AppColors.onSurface, size: 12)),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    LinearMeter(value: (_step + 1) / _steps, glow: true),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: PageView(
-                  controller: _page,
-                  physics: const NeverScrollableScrollPhysics(),
-                  children: [_stepProfile(), _stepGoal(), _stepActivity()],
-                ),
-              ),
-              SafeArea(
-                top: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(AppSpacing.page,
-                      AppSpacing.xs, AppSpacing.page, AppSpacing.sm),
-                  child: Column(
+          child: SafeArea(
+            child: Column(
+              children: [
+                // Back button and step dots; the current dot is a 22 px pill.
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.page, 12, AppSpacing.page, 0),
+                  child: Row(
                     children: [
-                      PillButton(
-                        label: _step == _steps - 1
-                            ? AppStrings.completeProfile
-                            : 'Next',
-                        tone: PillTone.lime,
-                        trailingIcon: _step == _steps - 1
-                            ? Icons.celebration_outlined
-                            : Icons.arrow_forward_rounded,
-                        loading: _saving,
-                        onPressed: _canAdvance && !_saving ? _next : null,
-                      ),
-                      if (_step == _steps - 1) ...[
-                        const SizedBox(height: 10),
-                        Text(
-                          AppStrings.onboardingTerms.toUpperCase(),
-                          textAlign: TextAlign.center,
-                          style: AppText.labelCaps(size: 9),
+                      RoundBackButton(onTap: _back),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Semantics(
+                          label: 'Step ${_step + 1} of $_steps',
+                          child: SpecBar(value: (_step + 1) / _steps),
                         ),
-                      ],
+                      ),
+                      const SizedBox(width: 12),
+                      Text('${_step + 1} of $_steps',
+                          style: AppText.bodyBold(color: AppColors.mutedInk)),
                     ],
                   ),
                 ),
-              ),
-            ],
+                Expanded(
+                  child: PageView(
+                    controller: _page,
+                    physics: const NeverScrollableScrollPhysics(),
+                    children: [
+                      _stepGoal(),
+                      _stepAbout(),
+                      _stepActivity(),
+                      _stepPlan(),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.page, AppSpacing.xs, AppSpacing.page, 24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      PillButton(
+                        label: last
+                            ? 'Looks good'
+                            : (_step == 2 ? 'Build my plan' : 'Continue'),
+                        tone: last ? PillTone.lime : PillTone.primary,
+                        loading: _saving,
+                        onPressed: _canAdvance && !_saving ? _next : null,
+                      ),
+                      if (last)
+                        TextLink('Edit targets', onTap: () {
+                          setState(() => _step = 1);
+                          _page.animateToPage(1,
+                              duration: const Duration(milliseconds: 300),
+                              curve: Curves.easeOutCubic);
+                        }),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  // ── Step 1: personal profile ──────────────────────────────────────────
-  Widget _stepProfile() {
+  EdgeInsets get _stepPadding => const EdgeInsets.fromLTRB(
+      AppSpacing.page, AppSpacing.md, AppSpacing.page, AppSpacing.md);
+
+  Widget _stepHeader(String title, String sub) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title,
+              style: AppText.headlineLg().copyWith(fontSize: 30, height: 1.15)),
+          const SizedBox(height: 6),
+          Text(sub,
+              style: AppText.body(color: AppColors.mutedInk)
+                  .copyWith(fontSize: 15)),
+          const SizedBox(height: AppSpacing.md),
+        ],
+      );
+
+  // ── Step 1: goal ──────────────────────────────────────────────────────
+  Widget _stepGoal() {
+    // Gain Weight was missing once: NutritionCalculator had a branch for it
+    // that nothing could ever select.
+    const goals = [
+      (
+        'Build Muscle',
+        'High protein, small surplus',
+        Icons.fitness_center_rounded
+      ),
+      (
+        'Lose Weight',
+        'Calorie deficit, keep muscle',
+        Icons.trending_down_rounded
+      ),
+      ('Gain Weight', 'Eat a little more, steadily', Icons.trending_up_rounded),
+      (
+        'Stay Active',
+        'Balanced eating, no pressure',
+        Icons.directions_run_rounded
+      ),
+      (
+        'Maintain Weight',
+        'Hold a steady protein number',
+        Icons.balance_rounded
+      ),
+    ];
+
     return ListView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      // No viewInsets here — `resizeToAvoidBottomInset` already lifts this
-      // clear of the keyboard, and reading the inset rebuilt the whole step on
-      // every frame of the keyboard animation.
-      padding: const EdgeInsets.fromLTRB(
-          AppSpacing.page, AppSpacing.md, AppSpacing.page, AppSpacing.md),
+      padding: _stepPadding,
       children: [
+        _stepHeader("What's your goal?", 'Pick the one that fits best.'),
+        for (final g in goals)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: _ChoiceCard(
+              title: g.$1,
+              subtitle: g.$2,
+              icon: g.$3,
+              selected: _goal == g.$1,
+              onTap: () => setState(() => _goal = g.$1),
+            ),
+          ),
+      ],
+    );
+  }
+
+  // ── Step 2: about you ─────────────────────────────────────────────────
+  Widget _stepAbout() {
+    final targetLabel =
+        _goal == 'Lose Weight' ? 'Target weight' : 'Target weight';
+    return ListView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: _stepPadding,
+      children: [
+        _stepHeader('About you',
+            'We use this to work out your daily targets. It stays private.'),
         Center(
           child: GestureDetector(
             onTap: _uploadingAvatar ? null : _changeAvatar,
@@ -657,14 +688,14 @@ class _OnboardingState extends ConsumerState<OnboardingScreen>
                 ProfileBadge(
                   name: _name.text,
                   avatarUrl: _avatarUrl,
-                  size: 96,
-                  ringColor: AppColors.outlineVariant,
+                  size: 80,
+                  ringColor: AppColors.deepGreen,
                 ),
                 if (_uploadingAvatar)
                   const Positioned.fill(
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: Colors.black54,
+                        color: Color(0x8010201A),
                         shape: BoxShape.circle,
                       ),
                       child: Center(
@@ -673,7 +704,7 @@ class _OnboardingState extends ConsumerState<OnboardingScreen>
                           height: 24,
                           child: CircularProgressIndicator(
                             strokeWidth: 2.5,
-                            color: AppColors.primary,
+                            color: Colors.white,
                           ),
                         ),
                       ),
@@ -681,121 +712,77 @@ class _OnboardingState extends ConsumerState<OnboardingScreen>
                   ),
                 Positioned(
                   right: -2,
-                  bottom: 2,
+                  bottom: 0,
                   child: Container(
-                    width: 30,
-                    height: 30,
+                    width: 28,
+                    height: 28,
                     decoration: BoxDecoration(
-                      color: AppColors.primary,
+                      color: AppColors.ink,
                       shape: BoxShape.circle,
                       border: Border.all(color: AppColors.background, width: 3),
                     ),
                     child: const Icon(Icons.photo_camera_rounded,
-                        color: AppColors.onPrimary, size: 14),
+                        color: Colors.white, size: 14),
                   ),
                 ),
               ],
             ),
           ),
         ),
-        const SizedBox(height: AppSpacing.md),
-        TerraCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TerraField(
-                controller: _name,
-                focusNode: _nameFocus,
-                nextFocus: _ageFocus,
-                label: 'Full name',
-                hint: 'E.g. Rowan Green',
-                keyboardType: TextInputType.name,
-                textCapitalization: TextCapitalization.words,
+        const SizedBox(height: AppSpacing.sm),
+        TerraField(
+          controller: _name,
+          focusNode: _nameFocus,
+          nextFocus: _ageFocus,
+          label: 'Name',
+          hint: 'Your first name',
+          keyboardType: TextInputType.name,
+          textCapitalization: TextCapitalization.words,
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Text('SEX', style: AppText.labelCaps()),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final g in const ['Female', 'Male', 'Other'])
+              AppChip(
+                label: g,
+                selected: _gender == g,
+                onTap: () => setState(() => _gender = g),
               ),
-              const SizedBox(height: AppSpacing.md),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: TerraField(
-                      controller: _age,
-                      focusNode: _ageFocus,
-                      nextFocus: _weightFocus,
-                      label: 'Age',
-                      hint: '28',
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(3),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('GENDER', style: AppText.labelCaps(size: 11)),
-                        const SizedBox(height: 8),
-                        SizedBox(
-                          height: 56,
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: SegmentedPill<String>(
-                              values: const ['Male', 'Female', 'Other'],
-                              selected: _gender,
-                              compact: true,
-                              labelBuilder: (g) => g.substring(0, 1),
-                              onChanged: (g) => setState(() => _gender = g),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.md),
-              _unitRow(
-                label: 'Current weight',
-                toggle: SegmentedPill<WeightUnit>(
-                  values: WeightUnit.values,
-                  selected: _weightUnit,
-                  compact: true,
-                  labelBuilder: (u) => u.name,
-                  onChanged: _switchWeightUnit,
-                ),
-              ),
-              const SizedBox(height: 8),
-              TerraField(
-                controller: _weight,
-                focusNode: _weightFocus,
+          ],
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: TerraField(
+                controller: _age,
+                focusNode: _ageFocus,
                 nextFocus: _heightFocus,
-                hint: '0.0',
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
+                label: 'Age',
+                hint: '28',
+                error: _ageError,
+                keyboardType: TextInputType.number,
+                trailingText: 'yrs',
                 inputFormatters: [
-                  FilteringTextInputFormatter.allow(
-                      RegExp(r'^\d{0,4}\.?\d{0,2}')),
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(3),
                 ],
-                trailingText: _weightUnit.name,
               ),
-              const SizedBox(height: AppSpacing.md),
-              _unitRow(
-                label: 'Height',
-                toggle: SegmentedPill<HeightUnit>(
-                  values: HeightUnit.values,
-                  selected: _heightUnit,
-                  compact: true,
-                  labelBuilder: (u) => u.name,
-                  onChanged: _switchHeightUnit,
-                ),
-              ),
-              const SizedBox(height: 8),
-              TerraField(
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: TerraField(
                 controller: _height,
                 focusNode: _heightFocus,
+                nextFocus: _weightFocus,
+                label: 'Height',
                 hint: '0',
+                error: _heightError,
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
                 inputFormatters: [
@@ -804,138 +791,93 @@ class _OnboardingState extends ConsumerState<OnboardingScreen>
                 ],
                 trailingText: _heightUnit.name,
               ),
-            ],
-          ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: TerraField(
+                controller: _weight,
+                focusNode: _weightFocus,
+                nextFocus: _targetWeightFocus,
+                label: 'Weight',
+                hint: '0.0',
+                error: _weightError,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(
+                      RegExp(r'^\d{0,4}\.?\d{0,2}')),
+                ],
+                trailingText: _weightUnit.name,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: TerraField(
+                controller: _targetWeight,
+                focusNode: _targetWeightFocus,
+                label: targetLabel,
+                hint: _needsTargetWeight ? '0.0' : 'Optional',
+                error: _targetError,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(
+                      RegExp(r'^\d{0,4}\.?\d{0,2}')),
+                ],
+                trailingText: _weightUnit.name,
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: AppSpacing.sm),
         Row(
           children: [
             Expanded(
-              child: TerraCard(
-                padding: const EdgeInsets.all(AppSpacing.sm),
-                color:
-                    AppColors.onSecondaryFixedVariant.withValues(alpha: 0.35),
-                borderColor: AppColors.secondary.withValues(alpha: 0.25),
-                child: Text(
-                  'Embrace your natural rhythm.',
-                  style: AppText.body(color: AppColors.onSurface)
-                      .copyWith(fontStyle: FontStyle.italic),
-                ),
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            const Expanded(
-              child: TerraCard(
-                padding: EdgeInsets.all(AppSpacing.sm),
-                child: Center(
-                  child: Icon(Icons.eco_rounded,
-                      color: AppColors.secondary, size: 32),
+              child: _unitRow(
+                label: 'Weight in',
+                toggle: SegmentedPill<WeightUnit>(
+                  values: WeightUnit.values,
+                  selected: _weightUnit,
+                  compact: true,
+                  labelBuilder: (u) => u.name,
+                  onChanged: _switchWeightUnit,
                 ),
               ),
             ),
           ],
         ),
-      ],
-    );
-  }
-
-  Widget _unitRow({required String label, required Widget toggle}) => Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Flexible(
-            child:
-                Text(label.toUpperCase(), style: AppText.labelCaps(size: 11)),
-          ),
-          toggle,
-        ],
-      );
-
-  // ── Step 2: primary goal ──────────────────────────────────────────────
-  Widget _stepGoal() {
-    // Gain Weight was missing: NutritionCalculator had a branch for it that
-    // nothing could ever select, so an underweight user had to pick Build
-    // Muscle and got a 10% surplus where they need 15%.
-    const goals = [
-      ('Lose Weight', Icons.trending_down_rounded),
-      ('Gain Weight', Icons.trending_up_rounded),
-      ('Build Muscle', Icons.fitness_center_rounded),
-      ('Stay Active', Icons.directions_run_rounded),
-      ('Maintain Weight', Icons.balance_rounded),
-    ];
-
-    return ListView(
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      // No viewInsets here — `resizeToAvoidBottomInset` already lifts this
-      // clear of the keyboard, and reading the inset rebuilt the whole step on
-      // every frame of the keyboard animation.
-      padding: const EdgeInsets.fromLTRB(
-          AppSpacing.page, AppSpacing.md, AppSpacing.page, AppSpacing.md),
-      children: [
-        Text(
-          AppStrings.goalQuestion,
-          textAlign: TextAlign.center,
-          style: AppText.display().copyWith(fontSize: 30, height: 1.2),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          'Select the path that feels most resonant with your journey today.',
-          textAlign: TextAlign.center,
-          style: AppText.body(color: AppColors.onSurfaceVariant),
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        ...goals.map(
-          (g) => Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: OptionTile(
-              label: g.$1,
-              icon: g.$2,
-              selected: _goal == g.$1,
-              onTap: () => setState(() => _goal = g.$1),
-            ),
+        const SizedBox(height: 8),
+        _unitRow(
+          label: 'Height in',
+          toggle: SegmentedPill<HeightUnit>(
+            values: HeightUnit.values,
+            selected: _heightUnit,
+            compact: true,
+            labelBuilder: (u) => u.name,
+            onChanged: _switchHeightUnit,
           ),
         ),
-        if (_needsTargetWeight) ...[
+        if (_bmiLine() case final line?) ...[
           const SizedBox(height: AppSpacing.sm),
-          TerraCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: AppColors.mintTint,
+              borderRadius: AppRadius.cardR,
+            ),
+            child: Row(
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text('CURRENT WEIGHT', style: AppText.labelCaps(size: 11)),
-                    // Pulled from step 1, never re-asked — the user already
-                    // told us this once.
-                    Text(
-                      '${_weight.text.isEmpty ? '—' : _weight.text} ${_weightUnit.name}',
-                      style: AppText.bodyBold(),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.md),
-                TerraField(
-                  controller: _targetWeight,
-                  focusNode: _targetWeightFocus,
-                  label:
-                      _goal == 'Lose Weight' ? 'Goal weight' : 'Target weight',
-                  hint: '0.0',
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(
-                        RegExp(r'^\d{0,4}\.?\d{0,2}')),
-                  ],
-                  trailingText: _weightUnit.name,
-                ),
-                if (_targetWeight.text.isNotEmpty && !_canAdvance) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    _goal == 'Lose Weight'
-                        ? 'Should be lower than your current weight.'
-                        : 'Should be higher than your current weight.',
-                    style: AppText.bodySm(color: AppColors.tertiary),
-                  ),
-                ],
+                const Icon(Icons.info_outline_rounded,
+                    color: AppColors.deepGreen, size: 22),
+                const SizedBox(width: 12),
+                Expanded(
+                    child: Text(line,
+                        style: AppText.bodySm(color: AppColors.ink))),
               ],
             ),
           ),
@@ -944,56 +886,240 @@ class _OnboardingState extends ConsumerState<OnboardingScreen>
     );
   }
 
+  /// "Your BMI is 22.1. That is in the healthy range." — null until the
+  /// height and weight are plausible.
+  String? _bmiLine() {
+    final kg = _weightKg;
+    final m = _heightCm / 100;
+    if (_weightError != null || _heightError != null) return null;
+    if (_weight.text.isEmpty || _height.text.isEmpty || m <= 0) return null;
+    final bmi = kg / (m * m);
+    final where = bmi < 18.5
+        ? 'below the healthy range'
+        : bmi < 25
+            ? 'in the healthy range'
+            : bmi < 30
+                ? 'above the healthy range'
+                : 'in the higher range';
+    return 'Your BMI is ${bmi.toStringAsFixed(1)}. That is $where.';
+  }
+
+  Widget _unitRow({required String label, required Widget toggle}) => Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Flexible(
+              child: Text(label.toUpperCase(), style: AppText.labelCaps())),
+          toggle,
+        ],
+      );
+
   // ── Step 3: activity level ────────────────────────────────────────────
   Widget _stepActivity() {
     const levels = [
-      (
-        'Sedentary',
-        'Spend most of the day sitting, little to no exercise, typical office job life.'
-      ),
+      ('Sedentary', 'Desk or study, little exercise', Icons.weekend_outlined),
       (
         'Lightly Active',
-        'Light exercise or sports 1-3 days a week, or significant daily walking.'
+        'Walks, gym 1 to 3 days a week',
+        Icons.directions_walk
       ),
       (
         'Moderately Active',
-        'Moderate exercise or sports 3-5 days a week. Active lifestyle.'
+        'Training 4 to 5 days a week',
+        Icons.directions_run_rounded
       ),
       (
         'Very Active',
-        'Hard exercise 6-7 days a week, or a physically demanding job.'
+        'Daily hard training or a physical job',
+        Icons.local_fire_department_outlined
       ),
     ];
 
     return ListView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      // No viewInsets here — `resizeToAvoidBottomInset` already lifts this
-      // clear of the keyboard, and reading the inset rebuilt the whole step on
-      // every frame of the keyboard animation.
-      padding: const EdgeInsets.fromLTRB(
-          AppSpacing.page, AppSpacing.md, AppSpacing.page, AppSpacing.md),
+      padding: _stepPadding,
       children: [
-        Text(AppStrings.activityQuestion,
-            style: AppText.display().copyWith(fontSize: 28, height: 1.2)),
-        const SizedBox(height: 10),
-        Text(
-          'This helps us calculate your daily energy needs and personalize your wellness journey.',
-          style: AppText.body(color: AppColors.onSurfaceVariant)
-              .copyWith(height: 1.5),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        ...levels.map(
-          (l) => Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: RadioOptionCard(
-              title: l.$1,
-              description: l.$2,
+        _stepHeader('How active are you?',
+            'This sets how much energy you burn in a day.'),
+        for (final l in levels)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: _ChoiceCard(
+              title: const {
+                    'Sedentary': 'Mostly seated',
+                    'Lightly Active': 'Lightly active',
+                    'Moderately Active': 'Very active',
+                    'Very Active': 'Athlete',
+                  }[l.$1] ??
+                  l.$1,
+              subtitle: l.$2,
+              icon: l.$3,
               selected: _activity == l.$1,
               onTap: () => setState(() => _activity = l.$1),
             ),
           ),
-        ),
       ],
+    );
+  }
+
+  // ── Step 4: your plan ─────────────────────────────────────────────────
+  Widget _stepPlan() {
+    // Only built once the step is shown; the plan is a pure function of the
+    // answers, so there is nothing to keep in sync.
+    final t = _step == 3 ? _plan : const <String, num>{};
+    final kcal = (t['calories'] ?? 0).round();
+    final p = (t['protein_g'] ?? 0).toDouble();
+    final c = (t['carbs_g'] ?? 0).toDouble();
+    final f = (t['fat_g'] ?? 0).toDouble();
+    final water = ((t['water_ml'] ?? 0) / 1000)
+        .toStringAsFixed((t['water_ml'] ?? 0) % 1000 == 0 ? 0 : 1);
+    final perKg = _weightKg > 0 ? (p / _weightKg) : 0;
+
+    Widget stat(String label, String value, String unit) => Expanded(
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: AppColors.card,
+              borderRadius: AppRadius.cardR,
+              boxShadow: AppColors.cardShadow,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label.toUpperCase(), style: AppText.labelCaps()),
+                const SizedBox(height: 4),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(value, style: AppText.number(size: 26)),
+                ),
+                Text(unit, style: AppText.bodySm(color: AppColors.mutedInk)),
+              ],
+            ),
+          ),
+        );
+
+    return ListView(
+      padding: _stepPadding,
+      children: [
+        _stepHeader('Your daily plan', 'Built from your answers.'),
+        HeroCard(
+          padding: const EdgeInsets.all(22),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('PROTEIN TARGET',
+                  style: AppText.labelCaps(color: AppColors.amberSoft)),
+              const SizedBox(height: 10),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text('${p.round()}',
+                      style: AppText.number(color: Colors.white, size: 56)),
+                  Text(' g a day',
+                      style: AppText.headlineMd(color: AppColors.mintTint)),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'About ${perKg.toStringAsFixed(1)} g per kg of your weight. '
+                'Spread over 4 meals.',
+                style: AppText.bodySm(color: AppColors.mintTint),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        Row(children: [
+          stat('Calories', '$kcal', 'kcal'),
+          const SizedBox(width: 12),
+          stat('Water', water, 'litres'),
+        ]),
+        const SizedBox(height: 12),
+        Row(children: [
+          stat('Carbs', '${c.round()}', 'grams'),
+          const SizedBox(width: 12),
+          stat('Fat', '${f.round()}', 'grams'),
+        ]),
+      ],
+    );
+  }
+}
+
+/// 72 high option card: icon tile, name, one line, and a check circle at the
+/// right. Selected gets a 2 px deep-green ring.
+class _ChoiceCard extends StatelessWidget {
+  const _ChoiceCard({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '$title. $subtitle',
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          constraints: const BoxConstraints(minHeight: 72),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: AppColors.card,
+            borderRadius: AppRadius.cardR,
+            border: selected
+                ? Border.all(color: AppColors.deepGreen, width: 2)
+                : null,
+            boxShadow: selected ? null : AppColors.cardShadow,
+          ),
+          child: Row(
+            children: [
+              IconTile(icon, tone: selected ? TileTone.green : TileTone.green),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: AppText.bodyBold()),
+                    const SizedBox(height: 2),
+                    Text(subtitle,
+                        style: AppText.bodySm(color: AppColors.mutedInk)),
+                  ],
+                ),
+              ),
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: selected ? AppColors.deepGreen : Colors.transparent,
+                  border: selected
+                      ? null
+                      : Border.all(color: AppColors.lineStrong, width: 2),
+                ),
+                child: selected
+                    ? const Icon(Icons.check_rounded,
+                        size: 18, color: Colors.white)
+                    : null,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

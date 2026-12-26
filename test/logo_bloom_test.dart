@@ -5,7 +5,8 @@ import 'package:proteinix/widgets/ui/logo_bloom.dart';
 import 'package:proteinix/widgets/ui/progress_ring.dart';
 
 const _rings = [
-  RingSpec(label: 'Steps', current: 7400, goal: 10000, color: AppColors.secondary),
+  RingSpec(
+      label: 'Steps', current: 7400, goal: 10000, color: AppColors.secondary),
   RingSpec(label: 'Macros', current: 0.62, goal: 1, color: AppColors.primary),
   RingSpec(label: 'Water', current: 1800, goal: 2500, color: AppColors.water),
   RingSpec(label: 'Sleep', current: 6.4, goal: 8, color: AppColors.tertiary),
@@ -77,7 +78,8 @@ void main() {
   // A goal of zero would make ratio divide by it.
   testWidgets('survives a zero goal', (tester) async {
     await pumpBloom(tester, rings: const [
-      RingSpec(label: 'Steps', current: 500, goal: 0, color: AppColors.secondary),
+      RingSpec(
+          label: 'Steps', current: 500, goal: 0, color: AppColors.secondary),
     ]);
     await tester.pump(const Duration(milliseconds: 500));
     expect(tester.takeException(), isNull);

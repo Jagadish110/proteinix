@@ -20,6 +20,7 @@ class TerraField extends StatelessWidget {
     this.maxLines = 1,
     this.onSubmitted,
     this.trailingText,
+    this.error,
     this.enabled = true,
     this.autofocus = false,
     this.focusNode,
@@ -47,6 +48,9 @@ class TerraField extends StatelessWidget {
 
   /// Muted unit shown inside the field on the right ("kg", "cm").
   final String? trailingText;
+
+  /// Shown under the field in #BA1A1A with the ring turned red.
+  final String? error;
   final bool enabled;
   final bool autofocus;
 
@@ -85,9 +89,12 @@ class TerraField extends StatelessWidget {
           },
           style:
               AppText.body(color: AppColors.onSurface).copyWith(fontSize: 16),
-          cursorColor: AppColors.primary,
+          cursorColor: AppColors.deepGreen,
           decoration: InputDecoration(
             hintText: hint,
+            errorText: error,
+            constraints:
+                maxLines > 1 ? null : const BoxConstraints(minHeight: 56),
             prefixIcon: icon == null ? null : Icon(icon, size: 20),
             suffixIcon: suffix ??
                 (trailingText == null
@@ -105,16 +112,25 @@ class TerraField extends StatelessWidget {
                         ),
                       )),
             border: OutlineInputBorder(
-              borderRadius: maxLines > 1 ? AppRadius.cardR : AppRadius.pill,
-              borderSide: const BorderSide(color: AppColors.outline),
+              borderRadius: AppRadius.fieldR,
+              borderSide: const BorderSide(color: AppColors.line),
             ),
             enabledBorder: OutlineInputBorder(
-              borderRadius: maxLines > 1 ? AppRadius.cardR : AppRadius.pill,
-              borderSide: const BorderSide(color: AppColors.outline),
+              borderRadius: AppRadius.fieldR,
+              borderSide: const BorderSide(color: AppColors.line),
             ),
             focusedBorder: OutlineInputBorder(
-              borderRadius: maxLines > 1 ? AppRadius.cardR : AppRadius.pill,
-              borderSide: const BorderSide(color: AppColors.primary, width: 2),
+              borderRadius: AppRadius.fieldR,
+              borderSide:
+                  const BorderSide(color: AppColors.deepGreen, width: 2),
+            ),
+            errorBorder: OutlineInputBorder(
+              borderRadius: AppRadius.fieldR,
+              borderSide: const BorderSide(color: AppColors.error, width: 2),
+            ),
+            focusedErrorBorder: OutlineInputBorder(
+              borderRadius: AppRadius.fieldR,
+              borderSide: const BorderSide(color: AppColors.error, width: 2),
             ),
           ),
         ),
@@ -193,10 +209,10 @@ class _TerraTextAreaState extends State<TerraTextArea> {
         width: double.infinity,
         padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
-          color: AppColors.surfaceContainer,
-          borderRadius: AppRadius.cardR,
+          color: AppColors.card,
+          borderRadius: AppRadius.fieldR,
           border: Border.all(
-            color: _node.hasFocus ? AppColors.primary : AppColors.outline,
+            color: _node.hasFocus ? AppColors.deepGreen : AppColors.line,
             width: _node.hasFocus ? 2 : 1,
           ),
         ),
@@ -256,8 +272,8 @@ class SegmentedPill<T> extends StatelessWidget {
     required this.selected,
     required this.onChanged,
     required this.labelBuilder,
-    this.activeColor = AppColors.secondary,
-    this.activeTextColor = AppColors.onSecondary,
+    this.activeColor = AppColors.ink,
+    this.activeTextColor = Colors.white,
     this.compact = false,
   });
 

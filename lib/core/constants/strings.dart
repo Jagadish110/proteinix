@@ -15,6 +15,11 @@ class AppStrings {
   /// release: every user who opens Support sees it, and Play requires a
   /// public support contact on the listing regardless.
   static const supportEmail = 'nallupureddyjagadishwarreddy@gmail.com';
+
+  /// Public pages on the Proteinix site.
+  static const termsUrl = 'https://proteinix.vercel.app/terms';
+  static const privacyUrl = 'https://proteinix.vercel.app/privacy';
+
   static const tagline = 'Rooted Wellness';
   static const welcomeHeadline = 'Reconnect with your\nnatural rhythm.';
   static const welcomeBody =

@@ -50,16 +50,11 @@ class TerraCard extends StatelessWidget {
       padding: padding,
       decoration: BoxDecoration(
         color: color ??
-            (dimmed
-                ? AppColors.surfaceContainer.withValues(alpha: 0.5)
-                : AppColors.surfaceContainer),
+            (dimmed ? AppColors.card.withValues(alpha: 0.6) : AppColors.card),
         borderRadius: shape,
-        border: Border.all(
-          color: borderColor ??
-              (dimmed
-                  ? AppColors.outline.withValues(alpha: 0.3)
-                  : AppColors.outline),
-        ),
+        // The hairline under a white card is the shadow; an explicit border
+        // only appears for selected / flagged states a screen asks for.
+        border: borderColor == null ? null : Border.all(color: borderColor!),
         boxShadow: elevated ? AppColors.cardShadow : null,
       ),
       child: child,

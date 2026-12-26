@@ -2,11 +2,9 @@
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-permission android:name="android.permission.INTERNET"/>
-    <!-- No FOREGROUND_SERVICE here on purpose. Sleep tracking samples the
-         screen state from short alarm-driven broadcasts instead of holding a
-         service open all night, which removes both the permanent notification
-         Android forces on foreground services and the FGS "specialUse"
-         justification Play requires at review. -->
+    <!-- No FOREGROUND_SERVICE: nothing here holds a service open. Steps come
+         from the phone's own health data (Health Connect) when it has any,
+         and are otherwise counted while the app is open. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <!-- The only permission the user is ever asked for. Enabling notifications

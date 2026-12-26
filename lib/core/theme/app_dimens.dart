@@ -11,6 +11,9 @@ class AppSpacing {
   static const double lg = 32;
   static const double xl = 48;
 
+  /// Top padding under the status bar.
+  static const double top = 28;
+
   /// Horizontal page margin.
   static const double page = 20;
 
@@ -37,8 +40,20 @@ class AppRadius {
   static const double lg = 16;
   static const double xl = 24;
 
-  /// Large "organic curve" used by every content card.
-  static const double card = 32;
+  /// Content cards and tiles (spec: 22-24).
+  static const double card = 24;
+
+  /// Hero and nudge cards.
+  static const double hero = 28;
+
+  /// Bottom sheets round their top corners at 32.
+  static const double sheet = 32;
+
+  /// Text fields.
+  static const double field = 18;
+
+  /// Icon tiles.
+  static const double tile = 14;
   static const double full = 999;
 
   static final BorderRadius smR = BorderRadius.circular(sm);
@@ -46,5 +61,8 @@ class AppRadius {
   static final BorderRadius lgR = BorderRadius.circular(lg);
   static final BorderRadius xlR = BorderRadius.circular(xl);
   static final BorderRadius cardR = BorderRadius.circular(card);
+  static final BorderRadius heroR = BorderRadius.circular(hero);
+  static final BorderRadius fieldR = BorderRadius.circular(field);
+  static final BorderRadius tileR = BorderRadius.circular(tile);
   static final BorderRadius pill = BorderRadius.circular(full);
 }

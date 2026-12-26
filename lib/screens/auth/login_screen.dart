@@ -122,17 +122,30 @@ class _LoginState extends State<LoginScreen> {
       isScrollControlled: true,
       builder: (ctx) => Padding(
         padding: EdgeInsets.only(
-          left: AppSpacing.page,
-          right: AppSpacing.page,
-          bottom: MediaQuery.of(ctx).viewInsets.bottom +
-              MediaQuery.of(ctx).padding.bottom +
-              AppSpacing.md,
+          bottom: MediaQuery.of(ctx).viewInsets.bottom,
         ),
-        child: TerraCard(
+        child: Container(
+          padding: EdgeInsets.fromLTRB(AppSpacing.page, 12, AppSpacing.page,
+              MediaQuery.of(ctx).padding.bottom + AppSpacing.md),
+          decoration: const BoxDecoration(
+            color: AppColors.card,
+            borderRadius:
+                BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                      color: AppColors.lineStrong,
+                      borderRadius: BorderRadius.circular(999)),
+                ),
+              ),
               Text('Reset your password', style: AppText.headlineMd()),
               const SizedBox(height: 6),
               Text(
@@ -159,10 +172,7 @@ class _LoginState extends State<LoginScreen> {
               ),
               const SizedBox(height: 4),
               Center(
-                child: TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Cancel'),
-                ),
+                child: TextLink('Cancel', onTap: () => Navigator.pop(ctx)),
               ),
             ],
           ),
@@ -175,11 +185,11 @@ class _LoginState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     return AuthShell(
       title: 'Welcome back',
-      subtitle: 'Pick up where your rhythm left off.',
+      subtitle: 'Your streak is waiting.',
       onBack: () => context.go('/welcome'),
       footer: AuthFooter(
-        question: "Don't have an account?",
-        action: AppStrings.signUp,
+        question: 'New here?',
+        action: 'Create account',
         onTap: () => context.go('/signup'),
       ),
       children: [
@@ -187,7 +197,7 @@ class _LoginState extends State<LoginScreen> {
           controller: _email,
           focusNode: _emailFocus,
           nextFocus: _passFocus,
-          label: AppStrings.email,
+          label: 'Email',
           hint: 'name@example.com',
           icon: Icons.mail_outline_rounded,
           keyboardType: TextInputType.emailAddress,
@@ -197,7 +207,7 @@ class _LoginState extends State<LoginScreen> {
         TerraField(
           controller: _pass,
           focusNode: _passFocus,
-          label: AppStrings.password,
+          label: 'Password',
           hint: '••••••••',
           icon: Icons.lock_outline_rounded,
           obscure: _obscure,
@@ -216,11 +226,7 @@ class _LoginState extends State<LoginScreen> {
         ),
         Align(
           alignment: Alignment.centerRight,
-          child: TextButton(
-            onPressed: _reset,
-            child: Text(AppStrings.forgotPassword,
-                style: AppText.bodyBold(color: AppColors.primary)),
-          ),
+          child: TextLink(AppStrings.forgotPassword, onTap: _reset),
         ),
         if (_error != null) ...[
           const SizedBox(height: AppSpacing.sm),
@@ -228,19 +234,18 @@ class _LoginState extends State<LoginScreen> {
         ],
         const SizedBox(height: AppSpacing.sm),
         PillButton(
-          label: AppStrings.signIn,
+          label: 'Log in',
           loading: _loading,
           onPressed: _loading ? null : _login,
         ),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.sm),
         const AuthDivider(),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.sm),
         PillButton(
           label: AppStrings.continueWithGoogle,
-          tone: PillTone.neutral,
+          tone: PillTone.outline,
           leading: SvgPicture.asset('assets/icons/google_logo.svg'),
-          glow: false,
-          onPressed: _google,
+          onPressed: _loading ? null : _google,
         ),
       ],
     );

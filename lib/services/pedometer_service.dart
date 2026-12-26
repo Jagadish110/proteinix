@@ -20,10 +20,11 @@ import '../core/utils/date_utils.dart';
 /// this stream alone*. On the first read of a new day the count below
 /// therefore starts from the current reading.
 ///
-/// That gap is now covered natively rather than only by Health Connect. A
-/// half-hourly alarm-driven broadcast (`StepCounter.kt`) reads the same
-/// hardware counter while the app is closed, so a reading always exists from
-/// just before midnight to anchor the new day against. [todaySteps] returns
+/// That gap is covered natively rather than only by Health Connect. Two short
+/// alarm-driven readings a day (just after midnight, and 4 am —
+/// `StepSamplingAlarmManager.kt`) read the same hardware counter while the app
+/// is closed, so every day has an anchor from before anyone is awake and the
+/// count never depends on when the app is first opened. [todaySteps] returns
 /// the larger of that figure and this stream's, and the dashboard then takes
 /// the larger again of that and Health Connect. Every source is a floor;
 /// whichever knows most wins, and none of them can inflate another.

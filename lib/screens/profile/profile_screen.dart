@@ -12,7 +12,10 @@ import '../../core/utils/avatar_picker_sheet.dart';
 import '../../models/user_profile.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/avatar_service.dart';
+import '../../providers/subscription_provider.dart';
 import '../../services/error_reporter.dart';
+import '../../services/health_connect_service.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../widgets/ui/ui.dart';
 
 class ProfileScreen extends ConsumerWidget {
@@ -26,7 +29,6 @@ class ProfileScreen extends ConsumerWidget {
       backgroundColor: AppColors.background,
       appBar: TerraAppBar(
         title: 'Profile',
-        titleColor: AppColors.onSurfaceVariant,
         centerTitle: false,
         actions: [
           // Support, not settings: this used to be a gear that opened
@@ -35,14 +37,14 @@ class ProfileScreen extends ConsumerWidget {
           // to reach a human about a refund or a locked account.
           CircleIconButton(
             icon: Icons.support_agent_rounded,
-            color: AppColors.primary,
+            color: AppColors.deepGreen,
             onTap: () => context.push('/support'),
           ),
         ],
       ),
       body: profileAsync.when(
         loading: () => const Center(
-            child: CircularProgressIndicator(color: AppColors.primary)),
+            child: CircularProgressIndicator(color: AppColors.deepGreen)),
         error: (e, s) {
           // Reported, not printed. The raw PostgrestException/SocketException
           // text told the user nothing they could act on and made a dropped
@@ -52,7 +54,7 @@ class ProfileScreen extends ConsumerWidget {
             icon: Icons.cloud_off_rounded,
             title: "Couldn't load your profile",
             message: 'Check your connection and pull down to try again.',
-            accent: AppColors.tertiary,
+            accent: AppColors.rose,
           );
         },
         data: (p) {
@@ -74,8 +76,7 @@ class ProfileScreen extends ConsumerWidget {
                     const SizedBox(height: AppSpacing.xs),
                     PillButton(
                       label: 'Sign in',
-                      tone: PillTone.neutral,
-                      glow: false,
+                      tone: PillTone.outline,
                       onPressed: () => context.go('/login'),
                     ),
                   ],
@@ -169,14 +170,14 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
                     ProfileBadge(
                       name: p.name,
                       avatarUrl: p.avatarUrl,
-                      size: 110,
-                      ringColor: AppColors.outlineVariant,
+                      size: 88,
+                      ringColor: AppColors.deepGreen,
                     ),
                     if (_uploadingAvatar)
                       const Positioned.fill(
                         child: DecoratedBox(
                           decoration: BoxDecoration(
-                            color: Colors.black54,
+                            color: Color(0x8010201A),
                             shape: BoxShape.circle,
                           ),
                           child: Center(
@@ -185,7 +186,7 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
                               height: 28,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2.5,
-                                color: AppColors.primary,
+                                color: Colors.white,
                               ),
                             ),
                           ),
@@ -195,16 +196,16 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
                       right: -2,
                       bottom: 2,
                       child: Container(
-                        width: 34,
-                        height: 34,
+                        width: 30,
+                        height: 30,
                         decoration: BoxDecoration(
-                          color: AppColors.primary,
+                          color: AppColors.ink,
                           shape: BoxShape.circle,
                           border:
                               Border.all(color: AppColors.background, width: 3),
                         ),
                         child: const Icon(Icons.photo_camera_rounded,
-                            color: AppColors.onPrimary, size: 16),
+                            color: Colors.white, size: 14),
                       ),
                     ),
                   ],
@@ -223,24 +224,20 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
                   if (p.gender != null) p.gender!,
                   if (p.goal != null) p.goal!,
                 ].join(' · '),
-                style: AppText.bodySm(color: AppColors.onSurfaceVariant),
+                style: AppText.bodySm(color: AppColors.mutedInk),
               ),
             ],
           ),
         ),
-        const SizedBox(height: AppSpacing.lg),
+        const SizedBox(height: AppSpacing.md),
+        _PlanCard(onManage: () => context.push('/subscription')),
+        const SizedBox(height: AppSpacing.md),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text('Health Goals',
-                style: AppText.headlineMd(color: AppColors.primary)),
-            GestureDetector(
-              onTap: () => context.push('/onboarding', extra: true),
-              behavior: HitTestBehavior.opaque,
-              child: Text('EDIT ALL',
-                  style:
-                      AppText.labelCaps(color: AppColors.secondary, size: 12)),
-            ),
+            const GroupCaption('Your targets'),
+            TextLink('Edit profile and targets',
+                onTap: () => context.push('/onboarding', extra: true)),
           ],
         ),
         const SizedBox(height: AppSpacing.sm),
@@ -336,56 +333,70 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
           ],
         ),
         const SizedBox(height: AppSpacing.lg),
-        Text('Wellness Tools',
-            style: AppText.headlineMd(color: AppColors.primary)),
-        const SizedBox(height: AppSpacing.sm),
-        TerraListRow(
+        const GroupCaption('Account'),
+        SpecRow(
           title: 'Subscription',
           subtitle: 'Free or Pro — manage your plan',
           icon: Icons.workspace_premium_outlined,
-          iconColor: AppColors.primary,
-          trailing: const Icon(Icons.chevron_right_rounded,
-              color: AppColors.onSurfaceVariant),
           onTap: () => context.push('/subscription'),
         ),
         const SizedBox(height: 12),
-        TerraListRow(
+        SpecRow(
           title: 'Reminders',
           subtitle: 'Water and meal notifications',
           icon: Icons.notifications_active_outlined,
-          iconColor: AppColors.primary,
-          trailing: const Icon(Icons.chevron_right_rounded,
-              color: AppColors.onSurfaceVariant),
           onTap: () => context.push('/notifications'),
         ),
         const SizedBox(height: 12),
-        TerraListRow(
+        SpecRow(
+          title: 'Health Connect',
+          subtitle: "Use the steps your phone already tracks",
+          icon: Icons.favorite_border_rounded,
+          onTap: () async {
+            final messenger = ScaffoldMessenger.of(context);
+            final hc = HealthConnectService();
+            String msg;
+            try {
+              if (!await hc.available()) {
+                msg = "Health Connect isn't available on this phone.";
+              } else if (await hc.requestPermissions()) {
+                msg = 'Connected. Steps from your phone will show on Home.';
+              } else {
+                msg = 'Allow steps in Health Connect to use them.';
+              }
+            } catch (_) {
+              msg = "Couldn't reach Health Connect.";
+            }
+            messenger.showSnackBar(SnackBar(content: Text(msg)));
+          },
+        ),
+        const SizedBox(height: 12),
+        SpecRow(
           title: 'Help & support',
           subtitle: 'Refunds, sign-in trouble, or report a problem',
           icon: Icons.support_agent_rounded,
-          iconColor: AppColors.primary,
-          trailing: const Icon(Icons.chevron_right_rounded,
-              color: AppColors.onSurfaceVariant),
           onTap: () => context.push('/support'),
         ),
         const SizedBox(height: 12),
-        TerraListRow(
+        SpecRow(
+          title: 'Privacy policy',
+          subtitle: 'How your data is used',
+          icon: Icons.shield_outlined,
+          onTap: () => launchUrl(Uri.parse(AppStrings.privacyUrl),
+              mode: LaunchMode.externalApplication),
+        ),
+        const SizedBox(height: 12),
+        SpecRow(
           title: 'Diagnostics',
           subtitle: 'Recent errors captured by the app',
           icon: Icons.bug_report_outlined,
-          iconColor: AppColors.onSurfaceVariant,
-          trailing: const Icon(Icons.chevron_right_rounded,
-              color: AppColors.onSurfaceVariant),
           onTap: () => context.push('/diagnostics'),
         ),
         const SizedBox(height: 12),
-        TerraListRow(
+        SpecRow(
           title: 'About & licences',
           subtitle: 'Version ${AppStrings.appVersion} · open-source licences',
           icon: Icons.info_outline_rounded,
-          iconColor: AppColors.onSurfaceVariant,
-          trailing: const Icon(Icons.chevron_right_rounded,
-              color: AppColors.onSurfaceVariant),
           // The bundled food icons are OpenMoji (CC BY-SA 4.0), which requires
           // its attribution to be reachable from inside the app. main.dart
           // registers it; this is the only screen that opens the page.
@@ -398,9 +409,8 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
         const SizedBox(height: AppSpacing.lg),
         PillButton(
           label: 'Log out',
-          tone: PillTone.danger,
+          tone: PillTone.outline,
           icon: Icons.logout_rounded,
-          glow: false,
           onPressed: () {
             // Navigate first, sign out after: the flush-outbox-then-clear-
             // cache-then-two-network-calls sequence in signOut() can run a
@@ -414,14 +424,12 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
         ),
         const SizedBox(height: AppSpacing.sm),
         Center(
-          child: TextButton(
-            onPressed: _deletingAccount
+          child: TextLink(
+            _deletingAccount ? 'Deleting account…' : 'Delete account',
+            color: AppColors.rose,
+            onTap: _deletingAccount
                 ? null
                 : () => _confirmDeleteAccount(context, ref),
-            child: Text(
-              _deletingAccount ? 'Deleting account…' : 'Delete account',
-              style: AppText.bodySm(color: AppColors.error),
-            ),
           ),
         ),
       ],
@@ -440,15 +448,9 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
           'be undone.',
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child:
-                const Text('Delete', style: TextStyle(color: AppColors.error)),
-          ),
+          TextLink('Keep my account', onTap: () => Navigator.pop(ctx, false)),
+          TextLink('Delete account',
+              color: AppColors.rose, onTap: () => Navigator.pop(ctx, true)),
         ],
       ),
     );
@@ -568,6 +570,81 @@ class _NumberEditDialogState extends State<_NumberEditDialog> {
         ),
         TextButton(onPressed: _save, child: const Text('Save')),
       ],
+    );
+  }
+}
+
+/// Free shows "Free plan" with an amber Go Pro button; Pro shows "Pro" and a
+/// way to manage it.
+class _PlanCard extends ConsumerWidget {
+  const _PlanCard({required this.onManage});
+
+  final VoidCallback onManage;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pro = ref.watch(isPremiumProvider).value ?? false;
+    if (!pro) {
+      // Free: the one strong card on this screen.
+      return HeroCard(
+        onTap: () => context.push('/paywall'),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Go Pro',
+                      style: AppText.headlineMd(color: Colors.white)),
+                  const SizedBox(height: 4),
+                  Text('Unlimited scans, voice and text logging',
+                      style: AppText.bodySm(color: AppColors.mintTint)),
+                ],
+              ),
+            ),
+            const Icon(Icons.arrow_forward_rounded, color: Colors.white),
+          ],
+        ),
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: AppRadius.cardR,
+        boxShadow: AppColors.cardShadow,
+      ),
+      child: Row(
+        children: [
+          IconTile(
+              pro
+                  ? Icons.workspace_premium_rounded
+                  : Icons.lock_outline_rounded,
+              tone: pro ? TileTone.amber : TileTone.green),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(pro ? 'Pro' : 'Free plan', style: AppText.headlineMd()),
+                Text(
+                    pro
+                        ? 'Everything is unlocked'
+                        : 'Unlimited search and barcode logging',
+                    style: AppText.bodySm(color: AppColors.mutedInk)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          PillButton(
+            label: pro ? 'Manage' : 'Go Pro',
+            tone: pro ? PillTone.outline : PillTone.lime,
+            expand: false,
+            height: 44,
+            onPressed: pro ? onManage : () => context.push('/paywall'),
+          ),
+        ],
+      ),
     );
   }
 }

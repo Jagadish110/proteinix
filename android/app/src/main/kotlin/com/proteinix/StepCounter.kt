@@ -27,9 +27,9 @@ import java.util.Calendar
  *
  * The missing piece was never the arithmetic. It was a reading taken *near
  * midnight*, when no one is running the app. So take one: a short alarm-driven
- * broadcast every [SAMPLE_INTERVAL_MIN] minutes reads the counter and banks
- * `(value, timestamp)`. The reading that lands just before midnight becomes
- * the next day's anchor, and the morning is measured from there.
+ * broadcast at 00:03 (and a backup at 04:00) reads the counter and banks
+ * `(value, timestamp)`. That reading becomes the day's anchor, and the day is
+ * measured from there, however late the app is first opened.
  *
  * Same shape as [SleepTracker] and for the same reasons: no foreground
  * service, no permanent notification, no permissions beyond the
@@ -63,9 +63,6 @@ object StepCounter {
     /** Purely diagnostic: how many samples have landed today. */
     const val KEY_SAMPLES = "step_samples"
 
-    /** How often the counter is read. */
-    const val SAMPLE_INTERVAL_MIN = 30
-
     /**
      * How stale the previous reading may be and still anchor a new day.
      *
@@ -85,6 +82,15 @@ object StepCounter {
      * floor; invented ones are a lie.
      */
     private const val ANCHOR_GRACE_MS = 90 * 60 * 1000L
+
+    /**
+     * A reading this soon after midnight is itself the day's anchor.
+     *
+     * Five hours, because the readings are taken at 00:03 and 04:00 and Doze
+     * can delay either: anything before 5 am is still "while asleep", when no
+     * steps are being taken, so the counter's value is the midnight value.
+     */
+    private const val MIDNIGHT_WINDOW_MS = 5 * 60 * 60 * 1000L
 
     private fun prefs(ctx: Context) =
         ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -121,10 +127,15 @@ object StepCounter {
         if (p.getString(KEY_DAY, null) != today) {
             // New day. Anchor on the last reading before midnight when it is
             // recent enough to mean anything, otherwise on the reading in hand.
-            dayStart = if (lastRaw in 0..raw && lastAt >= midnightOf(now) - ANCHOR_GRACE_MS) {
-                lastRaw
-            } else {
-                raw
+            dayStart = when {
+                // A reading taken within minutes of midnight *is* the
+                // midnight value — the live service (or a date-change
+                // broadcast) takes exactly this one. Trusting it regardless of
+                // how stale the previous reading was is what lets a quiet
+                // night (no steps, so no sensor events) still anchor cleanly.
+                now - midnightOf(now) <= MIDNIGHT_WINDOW_MS -> raw
+                lastRaw in 0..raw && lastAt >= midnightOf(now) - ANCHOR_GRACE_MS -> lastRaw
+                else -> raw
             }
             carry = 0
             p.edit()

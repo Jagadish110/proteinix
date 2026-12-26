@@ -28,10 +28,10 @@ class AppColors {
   static const Color surfaceContainerHighest = Color(0xFFDDE5DA);
 
   /// Interactive sub-elements: icon enclosures, chips, inline buttons.
-  static const Color surfaceVariant = Color(0xFFE9EFE6);
+  static const Color surfaceVariant = Color(0xFFE3EAE0);
 
   /// Neutral track behind every progress ring / bar.
-  static const Color track = Color(0xFFDDE5DA);
+  static const Color track = Color(0xFFE3EAE0);
 
   // ── Text ───────────────────────────────────────────────────────────────
   static const Color onSurface = Color(0xFF10201A);
@@ -40,7 +40,7 @@ class AppColors {
   static const Color inverseOnSurface = Color(0xFFF3F6F0);
 
   // ── Outlines ───────────────────────────────────────────────────────────
-  static const Color outline = Color(0xFFD5DDD1);
+  static const Color outline = Color(0xFFE1E7DD);
   static const Color outlineVariant = Color(0xFFC9D6CF);
 
   // ── Primary (deep green; container is the vivid orange accent) ──────────────────────────────────
@@ -55,7 +55,7 @@ class AppColors {
   static const Color inversePrimary = Color(0xFF8FE3B8);
 
   // ── Secondary (amber) ──────────────────────────────────────────────
-  static const Color secondary = Color(0xFF9A5700);
+  static const Color secondary = Color(0xFF7A3E00);
   static const Color onSecondary = Color(0xFFFFFFFF);
   static const Color secondaryContainer = Color(0xFFFFB020);
   static const Color onSecondaryContainer = Color(0xFF3A2000);
@@ -116,10 +116,38 @@ class AppColors {
         ),
       ];
 
-  /// Soft elevation for white cards on the pale ground. Tinted with the ink
-  /// green rather than pure black, and kept faint: on a light theme a heavy
-  /// shadow reads as dirt.
+  /// White cards sit on a 1px hairline rather than a drop shadow — the
+  /// redesign reserves real shadows for the nav bar and sheets.
   static const List<BoxShadow> cardShadow = [
-    BoxShadow(color: Color(0x1410201A), blurRadius: 18, offset: Offset(0, 6)),
+    BoxShadow(color: Color(0xFFE1E7DD), blurRadius: 0, offset: Offset(0, 1)),
   ];
+
+  /// The only real shadow, tinted with ink at 18–25% (nav bar, sheets).
+  static const List<BoxShadow> floatShadow = [
+    BoxShadow(color: Color(0x3310201A), blurRadius: 28, offset: Offset(0, 10)),
+  ];
+
+  // ── Redesign token names (same values as above, spec vocabulary) ─────────
+  static const Color ground = background; // #F3F6F0
+  static const Color card = Color(0xFFFFFFFF);
+  static const Color ink = Color(0xFF10201A);
+  static const Color mutedInk = onSurfaceVariant; // #4F6158
+  static const Color line = outline; // #E1E7DD
+  static const Color lineStrong = Color(0xFFC9D6CF);
+  static const Color deepGreen = primary; // #0B5D3F
+  static const Color greenMid = Color(0xFF14784F);
+  static const Color mint = Color(0xFF8FE3B8);
+  static const Color mintTint = Color(0xFFDDEBE3);
+  static const Color amber = Color(0xFFFFB020);
+  static const Color amberTint = Color(0xFFFFE9C7);
+  static const Color amberInk = Color(0xFF7A3E00);
+  static const Color amberSoft = Color(0xFFFFD27A);
+  static const Color rose = Color(0xFFB4234F);
+  static const Color roseTint = Color(0xFFFFDADF);
+  static const Color waterBlue = hydrationBlue; // #1A70BC
+  static const Color waterFill = Color(0xFF2B86D1);
+  static const Color waterTint = Color(0xFFDCEBF8);
+  static const Color sleepTint = Color(0xFFE8E1FA);
+  static const Color sleepHero = Color(0xFF2A1F5C);
+  static const Color sleepAsleep = Color(0xFF8E7BE8);
 }

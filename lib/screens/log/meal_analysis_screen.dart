@@ -12,7 +12,6 @@ import '../../providers/meal_schedule_provider.dart';
 import '../../services/meal_schedule_service.dart';
 import '../../widgets/ui/ui.dart';
 import 'analysis_results_screen.dart';
-import '../../services/plan_limits.dart';
 import '../../core/utils/entitlement_gate.dart';
 
 /// Confirmation step between capture and analysis.
@@ -119,10 +118,11 @@ class _MealAnalysisScreenState extends ConsumerState<MealAnalysisScreen> {
 
   Future<void> _analyze() async {
     if (_analyzing) return;
-    // Three free scans a day, unlimited on Pro. See requireEntitlement: it shows the paywall itself and
+    // Photo scans are Pro. See requireEntitlement: it shows the paywall itself and
     // returns true if the user subscribes on the spot, so this tap completes
     // rather than needing to be repeated.
-    if (!await requireEntitlement(context, ref, feature: ProFeature.photoScan)) {
+    if (!await requireEntitlement(context, ref,
+        feature: ProFeature.photoScan)) {
       return;
     }
     setState(() {
@@ -145,9 +145,6 @@ class _MealAnalysisScreenState extends ConsumerState<MealAnalysisScreen> {
         return;
       }
 
-      // Counted only now, once there is a result worth having: a failed
-      // analysis or an empty plate must not cost one of the day's free scans.
-      await PlanLimits.recordScan();
       if (!mounted) return;
 
       Navigator.of(context).pushReplacement(

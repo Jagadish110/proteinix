@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants/strings.dart';
@@ -8,59 +9,54 @@ import '../../core/theme/app_dimens.dart';
 import '../../core/theme/app_typography.dart';
 import '../../services/supabase_service.dart';
 import '../../widgets/ui/ui.dart';
+import '../auth/auth_shell.dart';
 
-/// One reason someone gets in touch. The subject is what lands in the
-/// inbox, so it doubles as the triage label.
-typedef _Topic = ({String title, String blurb, IconData icon, String subject});
-
-/// Contact screen: picks a topic, then hands a pre-addressed, pre-filled
-/// draft to the phone's mail app.
+/// Support: six short answers, then one way to reach a person.
 ///
-/// Deliberately not a form that posts somewhere. A refund or a locked-out
-/// account needs a reply, and a mail thread is a reply channel the user
-/// already owns — a fire-and-forget form gives them no record that they
-/// asked and no way to follow up.
+/// Email rather than a form that posts somewhere. A refund or a locked-out
+/// account needs a reply, and a mail thread is a reply channel the user already
+/// owns — a fire-and-forget form gives them no record and no way to follow up.
 class SupportScreen extends StatelessWidget {
   const SupportScreen({super.key});
 
-  static const _topics = <_Topic>[
+  static const _faq = <(String, String)>[
     (
-      title: 'Refund or billing',
-      blurb: 'Charges, cancellations and refund requests',
-      icon: Icons.receipt_long_outlined,
-      subject: 'Refund / billing request',
+      'How are my targets worked out?',
+      'Calories come from your age, height, weight and activity, nudged up or '
+          'down by your goal. Protein is set from your goal and body size. '
+          'Change your answers any time from Profile and the plan updates.'
     ),
     (
-      title: "Can't sign in",
-      blurb: 'Password resets, Google sign-in, locked accounts',
-      icon: Icons.lock_outline_rounded,
-      subject: 'Sign-in problem',
+      'Why do photo estimates say "About"?',
+      'A photo cannot weigh your food, so portions are estimated. Barcode and '
+          'typed values are exact; photo values always say About. You can '
+          'adjust portions on the results screen before you save.'
     ),
     (
-      title: 'Something looks wrong',
-      blurb: 'Missing data, wrong numbers, a screen that misbehaves',
-      icon: Icons.bug_report_outlined,
-      subject: 'Bug report',
+      'How do I cancel?',
+      'Open Subscription in Profile and tap Cancel subscription. It opens '
+          'Google Play. You keep Pro until the end of the period you have '
+          'paid for.'
     ),
     (
-      title: 'Delete my account',
-      blurb: 'Ask for your account and data to be removed',
-      icon: Icons.person_off_outlined,
-      subject: 'Account deletion request',
+      'How do I delete my data?',
+      'Profile, then Delete account, removes your account and everything you '
+          'logged. If you would rather we do it, email us and say so.'
     ),
     (
-      title: 'Something else',
-      blurb: 'Feedback, a feature idea, anything not listed above',
-      icon: Icons.chat_bubble_outline_rounded,
-      subject: 'Support request',
+      'What about Health Connect?',
+      'When your phone has it, Proteinix can read steps and sleep from Health '
+          'Connect. Without it, steps come from the phone\'s step counter and '
+          'sleep from screen activity.'
+    ),
+    (
+      'Does it work offline?',
+      'Yes for saved meals, search and logging, which sync later. The AI '
+          'features need a connection.'
     ),
   ];
 
   /// Facts worth having before the first reply, appended to every draft.
-  ///
-  /// The account id is the useful one — it's what identifies the rows to look
-  /// at server-side, and asking for it over email is a round trip that
-  /// usually ends in "where do I find that?".
   static String _diagnosticFooter() {
     final uid = SupabaseService.currentUserId;
     return '\n\n---\n'
@@ -69,12 +65,12 @@ class SupportScreen extends StatelessWidget {
         'Account: ${uid ?? 'not signed in'}\n';
   }
 
-  Future<void> _compose(BuildContext context, _Topic topic) async {
+  Future<void> _compose(BuildContext context) async {
     final uri = Uri(
       scheme: 'mailto',
       path: AppStrings.supportEmail,
       queryParameters: {
-        'subject': '[${AppStrings.appName}] ${topic.subject}',
+        'subject': '[${AppStrings.appName}] Support request',
         'body': 'Hi,\n\n${_diagnosticFooter()}',
       },
     );
@@ -87,13 +83,10 @@ class SupportScreen extends StatelessWidget {
     }
     if (opened || !context.mounted) return;
 
-    // No mail app configured, which is common enough on a fresh device that
-    // it can't just fail silently — the address is the whole point of the
-    // screen, so hand it over in a form they can paste elsewhere.
+    // No mail app configured: hand over the address in a form they can paste.
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surfaceContainer,
         title: Text('Email us', style: AppText.headlineMd()),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -101,32 +94,23 @@ class SupportScreen extends StatelessWidget {
           children: [
             Text(
               "We couldn't open a mail app. You can reach us at:",
-              style: AppText.body(color: AppColors.onSurfaceVariant),
+              style: AppText.body(color: AppColors.mutedInk),
             ),
             const SizedBox(height: AppSpacing.sm),
             SelectableText(AppStrings.supportEmail,
-                style: AppText.bodyBold(color: AppColors.primary)),
+                style: AppText.bodyBold(color: AppColors.deepGreen)),
           ],
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Close'),
-          ),
-          TextButton(
-            onPressed: () {
-              Clipboard.setData(
-                  const ClipboardData(text: AppStrings.supportEmail));
-              Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Address copied'),
-                  behavior: SnackBarBehavior.floating,
-                ),
-              );
-            },
-            child: const Text('Copy address'),
-          ),
+          TextLink('Close', onTap: () => Navigator.pop(ctx)),
+          TextLink('Copy address', onTap: () {
+            Clipboard.setData(
+                const ClipboardData(text: AppStrings.supportEmail));
+            Navigator.pop(ctx);
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Address copied')),
+            );
+          }),
         ],
       ),
     );
@@ -136,38 +120,119 @@ class SupportScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: const TerraAppBar(title: 'Support'),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(
-            AppSpacing.page, AppSpacing.sm, AppSpacing.page, AppSpacing.lg),
-        children: [
-          Text('How can we help?', style: AppText.headlineLg()),
-          const SizedBox(height: 6),
-          Text(
-            'Pick what this is about and we\'ll start an email for you. '
-            'We read every message.',
-            style: AppText.body(color: AppColors.onSurfaceVariant)
-                .copyWith(height: 1.5),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          for (final topic in _topics) ...[
-            TerraListRow(
-              title: topic.title,
-              subtitle: topic.blurb,
-              icon: topic.icon,
-              iconColor: AppColors.primary,
-              trailing: const Icon(Icons.chevron_right_rounded,
-                  color: AppColors.onSurfaceVariant),
-              onTap: () => _compose(context, topic),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(
+              AppSpacing.page, 12, AppSpacing.page, AppSpacing.lg),
+          children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: RoundBackButton(onTap: () => Navigator.maybePop(context)),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.md),
+            Text('Support', style: AppText.headlineLg()),
+            const SizedBox(height: AppSpacing.md),
+            for (final (q, a) in _faq) ...[
+              _FaqRow(question: q, answer: a),
+              const SizedBox(height: 10),
+            ],
+            const SizedBox(height: 6),
+            TerraCard(
+              padding: const EdgeInsets.all(20),
+              radius: AppRadius.hero,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Still stuck?', style: AppText.headlineMd()),
+                  const SizedBox(height: 4),
+                  Text('Send us an email. We read every message.',
+                      style: AppText.body(color: AppColors.mutedInk)),
+                  const SizedBox(height: AppSpacing.sm),
+                  PillButton(
+                    label: 'Email support',
+                    height: 48,
+                    onPressed: () => _compose(context),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Center(
+              child: Text('${AppStrings.appName} ${AppStrings.appVersion}',
+                  style: AppText.bodySm(color: AppColors.mutedInk)),
+            ),
+            Center(
+              child: TextLink('Share diagnostics',
+                  onTap: () => context.push('/diagnostics')),
+            ),
           ],
-          // The address is deliberately not printed here. Picking a topic
-          // hands it to the mail app already filled in, so showing it as
-          // plain text adds nothing but a scrapeable inbox on a screen every
-          // user can open. The no-mail-app dialog is the one place it still
-          // appears, because there it is the only way to make contact.
-        ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A collapsible white row.
+class _FaqRow extends StatefulWidget {
+  const _FaqRow({required this.question, required this.answer});
+
+  final String question;
+  final String answer;
+
+  @override
+  State<_FaqRow> createState() => _FaqRowState();
+}
+
+class _FaqRowState extends State<_FaqRow> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      expanded: _open,
+      label: widget.question,
+      child: GestureDetector(
+        onTap: () => setState(() => _open = !_open),
+        behavior: HitTestBehavior.opaque,
+        child: AnimatedSize(
+          duration: const Duration(milliseconds: 200),
+          alignment: Alignment.topCenter,
+          child: Container(
+            width: double.infinity,
+            constraints: const BoxConstraints(minHeight: 56),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            decoration: BoxDecoration(
+              color: AppColors.card,
+              borderRadius: AppRadius.cardR,
+              boxShadow: AppColors.cardShadow,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                        child:
+                            Text(widget.question, style: AppText.bodyBold())),
+                    Icon(
+                      _open
+                          ? Icons.keyboard_arrow_up_rounded
+                          : Icons.keyboard_arrow_down_rounded,
+                      color: AppColors.mutedInk,
+                    ),
+                  ],
+                ),
+                if (_open) ...[
+                  const SizedBox(height: 8),
+                  Text(widget.answer,
+                      style: AppText.body(color: AppColors.mutedInk)
+                          .copyWith(height: 1.5)),
+                ],
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

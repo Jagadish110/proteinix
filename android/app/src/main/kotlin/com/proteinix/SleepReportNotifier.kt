@@ -77,7 +77,8 @@ object SleepReportNotifier {
             // The same silhouette every other reminder uses, so the report
             // reads as part of the app rather than as a system message.
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Good morning! 🌅")
+            .setContentTitle("Good morning")
+            .setColor(0xFF6D4AD6.toInt())
             .setContentText(body)
             .setStyle(Notification.BigTextStyle().bigText(body))
             .setContentIntent(tap)

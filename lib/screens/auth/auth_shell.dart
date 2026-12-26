@@ -1,12 +1,38 @@
 import 'package:flutter/material.dart';
-import '../../core/constants/strings.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_dimens.dart';
 import '../../core/theme/app_typography.dart';
 import '../../widgets/ui/ui.dart';
 
-/// Shared chrome for sign-in / sign-up: back + brand row, serif-weight headline,
-/// then a single elevated surface holding the form.
+/// Round 44 px back button used at the top left of every pushed screen.
+class RoundBackButton extends StatelessWidget {
+  const RoundBackButton({super.key, required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: 'Back',
+        child: Material(
+          color: AppColors.card,
+          shape: const CircleBorder(side: BorderSide(color: AppColors.line)),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: const SizedBox(
+              width: 44,
+              height: 44,
+              child: Icon(Icons.arrow_back_rounded,
+                  size: 22, color: AppColors.ink),
+            ),
+          ),
+        ),
+      );
+}
+
+/// Shared chrome for sign-in / sign-up: round back button, a left-aligned
+/// Title and one muted line, then the fields straight on the pale ground.
 class AuthShell extends StatelessWidget {
   const AuthShell({
     super.key,
@@ -43,78 +69,31 @@ class AuthShell extends StatelessWidget {
         resizeToAvoidBottomInset: true,
         body: DismissKeyboard(
           child: SafeArea(
-            child: Column(
+            child: ListView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              // No manual viewInsets padding here: `resizeToAvoidBottomInset`
+              // already shrinks the body by the keyboard height.
+              padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.page, 12, AppSpacing.page, AppSpacing.md),
               children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
-                  child: Row(
-                    children: [
-                      TextButton.icon(
-                        onPressed: () => _handleBack(context),
-                        icon: const Icon(Icons.arrow_back_rounded,
-                            size: 20, color: AppColors.primary),
-                        label: Text('Back',
-                            style: AppText.bodyBold(color: AppColors.primary)),
-                      ),
-                      const Spacer(),
-                      Text(AppStrings.appName,
-                          style: AppText.headlineLg(color: AppColors.primary)),
-                      const Spacer(),
-                      const SizedBox(width: 80),
-                    ],
-                  ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: RoundBackButton(onTap: () => _handleBack(context)),
                 ),
-                Expanded(
-                  child: ListView(
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    // No manual viewInsets padding here: `resizeToAvoidBottomInset`
-                    // already shrinks the body by the keyboard height, so adding
-                    // the inset again double-counted it *and* made this whole
-                    // subtree rebuild on every frame of the keyboard animation —
-                    // which is what dropped focus mid-open.
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.md,
-                      AppSpacing.lg,
-                      AppSpacing.md,
-                      AppSpacing.md,
-                    ),
-                    children: [
-                      Text(
-                        title,
-                        textAlign: TextAlign.center,
-                        style: AppText.display()
-                            .copyWith(fontSize: 34, height: 1.2),
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        subtitle,
-                        textAlign: TextAlign.center,
-                        style: AppText.body(color: AppColors.onSurfaceVariant)
-                            .copyWith(fontSize: 16),
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-                      Container(
-                        padding: const EdgeInsets.all(AppSpacing.md),
-                        decoration: BoxDecoration(
-                          color: AppColors.surfaceContainer,
-                          borderRadius: AppRadius.cardR,
-                          border: Border.all(color: AppColors.outline),
-                          boxShadow: AppColors.cardShadow,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: children,
-                        ),
-                      ),
-                      if (footer != null) ...[
-                        const SizedBox(height: AppSpacing.md),
-                        footer!,
-                      ],
-                    ],
-                  ),
-                ),
+                const SizedBox(height: AppSpacing.md),
+                Text(title,
+                    style: AppText.headlineLg()
+                        .copyWith(fontSize: 30, height: 1.15)),
+                const SizedBox(height: 8),
+                Text(subtitle,
+                    style: AppText.body(color: AppColors.mutedInk)
+                        .copyWith(fontSize: 15)),
+                const SizedBox(height: AppSpacing.md),
+                ...children,
+                if (footer != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  footer!,
+                ],
               ],
             ),
           ),
@@ -124,8 +103,9 @@ class AuthShell extends StatelessWidget {
   }
 }
 
+/// "or" divider between the primary action and the Google button.
 class AuthDivider extends StatelessWidget {
-  const AuthDivider({super.key, this.label = 'OR'});
+  const AuthDivider({super.key, this.label = 'or'});
 
   final String label;
 
@@ -133,12 +113,12 @@ class AuthDivider extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        const Expanded(child: Divider(color: AppColors.outline)),
+        const Expanded(child: Divider(color: AppColors.lineStrong)),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-          child: Text(label, style: AppText.labelCaps(size: 12)),
+          child: Text(label, style: AppText.body(color: AppColors.mutedInk)),
         ),
-        const Expanded(child: Divider(color: AppColors.outline)),
+        const Expanded(child: Divider(color: AppColors.lineStrong)),
       ],
     );
   }
@@ -161,19 +141,16 @@ class AuthFooter extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Text(question, style: AppText.body(color: AppColors.onSurfaceVariant)),
+        Text(question, style: AppText.body(color: AppColors.mutedInk)),
         const SizedBox(width: 6),
-        GestureDetector(
-          onTap: onTap,
-          behavior: HitTestBehavior.opaque,
-          child:
-              Text(action, style: AppText.bodyBold(color: AppColors.primary)),
-        ),
+        TextLink(action, onTap: onTap),
       ],
     );
   }
 }
 
+/// A rose card for a message that belongs to the whole form rather than one
+/// field (field errors sit under their field in the error colour instead).
 class AuthErrorBanner extends StatelessWidget {
   const AuthErrorBanner({super.key, required this.message});
 
@@ -184,17 +161,16 @@ class AuthErrorBanner extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.errorContainer.withValues(alpha: 0.25),
-        borderRadius: AppRadius.lgR,
-        border: Border.all(color: AppColors.error.withValues(alpha: 0.4)),
+        color: AppColors.roseTint,
+        borderRadius: AppRadius.fieldR,
       ),
       child: Row(
         children: [
           const Icon(Icons.error_outline_rounded,
-              color: AppColors.error, size: 18),
-          const SizedBox(width: 8),
+              color: AppColors.rose, size: 20),
+          const SizedBox(width: 10),
           Expanded(
-            child: Text(message, style: AppText.bodySm(color: AppColors.error)),
+            child: Text(message, style: AppText.bodySm(color: AppColors.rose)),
           ),
         ],
       ),

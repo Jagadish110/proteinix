@@ -7,9 +7,7 @@ import 'package:proteinix/services/notification_service.dart';
 import 'package:proteinix/services/plan_limits.dart';
 import 'package:proteinix/services/routine_logger.dart';
 import 'package:proteinix/services/routine_service.dart';
-import 'package:proteinix/services/subscription_service.dart';
 import 'package:proteinix/services/welcome_back_service.dart';
-import 'package:purchases_flutter/purchases_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 UserProfile profile({
@@ -78,34 +76,21 @@ void main() {
   group('PlanLimits', () {
     setUp(() => SharedPreferences.setMockInitialValues({}));
 
-    test('a free user starts the day with three scans', () async {
-      expect(PlanLimits.freeScansPerDay, 3);
-      expect(await PlanLimits.freeScansLeft(), 3);
+    test('the Free plan is three Quick Picks and no AI Coach', () {
+      expect(PlanLimits.freeQuickPicks, 3);
+      expect(PlanLimits.freeCoachMessagesPerDay, 0);
+      expect(PlanLimits.proCoachMessagesPerDay, 30);
     });
 
-    test('each recorded scan uses one, and it never goes below zero', () async {
-      await PlanLimits.recordScan();
-      expect(await PlanLimits.freeScansLeft(), 2);
-      await PlanLimits.recordScan();
-      await PlanLimits.recordScan();
-      expect(await PlanLimits.freeScansLeft(), 0);
-      await PlanLimits.recordScan();
-      expect(await PlanLimits.freeScansLeft(), 0);
-    });
-
-    test('the coach allows thirty messages a day', () async {
-      expect(PlanLimits.coachMessagesPerDay, 30);
+    // The Free / Pro split is off in tests (no ENFORCE_PREMIUM), so everyone
+    // has Pro access and the Coach allows the Pro amount.
+    test('with the split off the coach allows thirty messages a day', () async {
+      expect(await PlanLimits.hasProAccess(), isTrue);
       for (var i = 0; i < 30; i++) {
         expect(await PlanLimits.coachMessagesLeft(), 30 - i);
         await PlanLimits.recordCoachMessage();
       }
       expect(await PlanLimits.coachMessagesLeft(), 0);
-    });
-
-    test('scans and coach messages are counted separately', () async {
-      await PlanLimits.recordCoachMessage();
-      expect(await PlanLimits.freeScansLeft(), 3);
-      expect(await PlanLimits.coachMessagesLeft(), 29);
     });
   });
 
@@ -319,13 +304,6 @@ void main() {
   });
 
   group('trial', () {
-    test('period lengths convert to days', () {
-      expect(SubscriptionService.periodDays(PeriodUnit.day, 7), 7);
-      expect(SubscriptionService.periodDays(PeriodUnit.week, 1), 7);
-      expect(SubscriptionService.periodDays(PeriodUnit.month, 1), 30);
-      expect(SubscriptionService.periodDays(PeriodUnit.unknown, 5), 0);
-    });
-
     test('reminder goes out at least two days before the trial ends', () {
       final start = DateTime(2026, 11, 16, 21, 30);
       final end = start.add(const Duration(days: 7));
